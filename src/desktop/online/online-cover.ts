@@ -42,7 +42,7 @@ export function onlineCover(
             // 缓存失败（例如 YouTube 转址）时直接使用原图地址，CSP 已允许这些图片网域
             return await window.catalogCoverCache.save(key, url.href).catch(() => url.href);
           }
-          if (['p1.music.126.net', 'p2.music.126.net', 'p3.music.126.net', 'p4.music.126.net', 'y.gtimg.cn', 'i.ytimg.com', 'lh3.googleusercontent.com', 'yt3.ggpht.com'].includes(url.hostname)) {
+          if (['p1.music.126.net', 'p2.music.126.net', 'p3.music.126.net', 'p4.music.126.net', 'y.gtimg.cn'].includes(url.hostname)) {
             url.protocol = 'https:';
             return await window.catalogCoverCache.save(key, url.href);
           }
