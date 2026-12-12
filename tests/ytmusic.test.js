@@ -18,3 +18,9 @@ test('YouTube Music Cookie：接受 cookie: 前綴並要求 SAPISID', () => {
   assert.equal(normalizeCookie('SID=a; HSID=c'), '');
   assert.equal(normalizeCookie('SAPISID=中文'), '');
 });
+const { extractPlaylists } = require('../src/main/online/ytmusic.cjs');
+test('YouTube Music 歌單抽取：只取 VL 開頭的歌單並去重', () => {
+  const item = (id, title) => ({ musicTwoRowItemRenderer: { title: { runs: [{ text: title }] }, navigationEndpoint: { browseEndpoint: { browseId: id } } } });
+  const data = { contents: { a: [item('VLPLabc123', '通勤'), item('VLPLabc123', '通勤'), item('VLLM', '喜歡'), item('UCartist', '歌手')] } };
+  assert.deepEqual(extractPlaylists(data), [{ id: 'PLabc123', name: '通勤', count: 0 }]);
+});

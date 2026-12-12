@@ -41,6 +41,26 @@ function mapItem(item) {
   return { id, title, artist, ...(album ? { album } : {}), ...(/^https:\/\//.test(cover) ? { cover } : {}) };
 }
 
+/** 从 YouTube Music 原始 browse 回应中找出歌单（musicTwoRowItemRenderer / musicResponsiveListItemRenderer）。 */
+function extractPlaylists(data) {
+  const out = [];
+  const runs = t => (t?.runs ?? []).map(r => r.text).join('') || t?.simpleText || '';
+  const walk = (node, depth) => {
+    if (!node || typeof node !== 'object' || depth > 40) return;
+    if (Array.isArray(node)) { for (const n of node) walk(n, depth + 1); return; }
+    const item = node.musicTwoRowItemRenderer ?? node.musicResponsiveListItemRenderer;
+    if (item) {
+      const browseId = item.navigationEndpoint?.browseEndpoint?.browseId ?? item.title?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId ?? '';
+      const id = String(browseId).replace(/^VL/, '');
+      const name = runs(item.title) || runs(item.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text);
+      if (/^VL/.test(browseId) && validPlaylistId(id) && id !== 'LM' && name && !out.some(p => p.id === id)) out.push({ id, name, count: 0 });
+    }
+    for (const v of Object.values(node)) walk(v, depth + 1);
+  };
+  walk(data, 0);
+  return out;
+}
+
 /** 整理貼上的 Cookie：接受「cookie: ...」整行或純值，去掉換行，並確認含登入用的 SAPISID。 */
 function normalizeCookie(raw) {
   if (typeof raw !== 'string' || raw.length > 20000) return '';
@@ -124,13 +144,18 @@ function registerYtMusic(root, entry) {
     });
   }
 
+  /** 有已保存的 Cookie 即视为已登录；网络或解析偶发失败时不把使用者踢回未登录状态。 */
   async function status() {
     if (!cookie) return { loggedIn: false };
-    return call(async c => {
-      let name = '';
-      try { const info = await c.account.getInfo(); name = text(info?.contents?.contents?.[0]?.account_name) || ''; } catch {}
-      return { loggedIn: Boolean(c.session.logged_in), ...(name ? { name } : {}) };
-    });
+    try {
+      return await call(async c => {
+        let name = '';
+        try { const info = await c.account.getInfo(); name = text(info?.contents?.contents?.[0]?.account_name) || ''; } catch {}
+        return { loggedIn: true, verified: Boolean(c.session.logged_in), ...(name ? { name } : {}) };
+      });
+    } catch (error) {
+      return { loggedIn: true, statusError: error.message };
+    }
   }
 
   ipcMain.handle('ytmusic:status', async e => { auth(e); return status(); });
@@ -149,7 +174,7 @@ function registerYtMusic(root, entry) {
     const previous = cookie;
     cookie = value; client = null;
     const result = await status().catch(error => { cookie = previous; client = null; throw error; });
-    if (!result.loggedIn) { cookie = previous; client = null; throw Error('YouTube 不接受這組 Cookie，可能已過期，請重新複製。'); }
+    if (result.statusError || result.verified === false) { cookie = previous; client = null; throw Error(result.statusError || 'YouTube 不接受這組 Cookie，可能已過期，請重新複製。'); }
     save();
     return result;
   });
@@ -158,13 +183,10 @@ function registerYtMusic(root, entry) {
     auth(e);
     if (!cookie) throw Error('YouTube Music 尚未登录');
     return call(async c => {
-      const lib = await c.music.getLibrary();
-      const items = (lib.contents ?? []).flatMap(section => section?.contents ?? section?.items ?? []);
+      // youtubei.js 的 Library 解析器会随 YouTube 改版失效，这里直接请求原始资料并自行抽取歌单
+      const res = await c.actions.execute('/browse', { browseId: 'FEmusic_liked_playlists', client: 'YTMUSIC' });
       const out = [{ id: 'LM', name: '喜欢的音乐', count: 0 }];
-      for (const it of items) {
-        const id = String(it?.id ?? it?.endpoint?.payload?.browseId ?? '').replace(/^VL/, '');
-        if (validPlaylistId(id) && id !== 'LM' && !out.some(p => p.id === id)) out.push({ id, name: text(it.title) || id, count: 0 });
-      }
+      for (const p of extractPlaylists(res?.data ?? res)) if (!out.some(o => o.id === p.id)) out.push(p);
       return out;
     });
   });
@@ -235,4 +257,4 @@ function registerYtMusic(root, entry) {
   return { stream };
 }
 
-module.exports = { registerYtMusic, mapItem, normalizeCookie };
+module.exports = { registerYtMusic, mapItem, normalizeCookie, extractPlaylists };
