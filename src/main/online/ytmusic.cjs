@@ -222,15 +222,22 @@ function registerYtMusic(root, entry) {
   });
 
   const errors = new Map();
+  /** 播放中途被 YouTube 拒绝过的取得方式，本次执行期间不再使用。 */
+  const badSources = new Set();
   const tmpCookieFile = path.join(root, 'ytmusic-cookies.txt');
 
   /** 以 1 字节 Range 请求确认 googlevideo 真的肯给音频（YouTube 常对部分客户端类型回 403）。 */
   async function probe(url) {
     if (!/^https:\/\/[^/]*\.googlevideo\.com\//.test(url)) return false;
     try {
-      const res = await net.fetch(url, { headers: { Range: 'bytes=0-1' } });
-      res.body?.cancel().catch(() => {});
-      return res.status === 200 || res.status === 206;
+      // YouTube 对缺少验证权杖的请求只放行开头几 KB，所以同时测试较后面的位置
+      for (const range of ['bytes=0-1', 'bytes=262144-262145', 'bytes=1048576-1048577']) {
+        const res = await net.fetch(url, { headers: { Range: range } });
+        res.body?.cancel().catch(() => {});
+        if (res.status === 416) return true; // 文件比测试位置短
+        if (res.status !== 200 && res.status !== 206) return false;
+      }
+      return true;
     } catch { return false; }
   }
 
@@ -266,7 +273,7 @@ function registerYtMusic(root, entry) {
 
   async function resolveUrl(id, force) {
     const hit = urlCache.get(id);
-    if (!force && hit && hit.expires > Date.now()) return hit.url;
+    if (!force && hit && hit.expires > Date.now() && !badSources.has(hit.source)) return hit.url;
     const c = await yt();
     const tried = [];
     const attempts = [
@@ -275,20 +282,22 @@ function registerYtMusic(root, entry) {
     ];
     let url = '';
     const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Error('逾时')), ms))]);
+    let source = '';
     for (const [name, get] of attempts) {
+      if (badSources.has(name)) continue;
       const started = Date.now();
       try {
         const candidate = await limit((async () => (await get()).decipher(c.session.player))(), 20000);
-        if (await limit(probe(candidate), 15000)) { url = candidate; log(`${id} ${name} 成功 (${Date.now() - started}ms)`); break; }
+        if (await limit(probe(candidate), 15000)) { url = candidate; source = name; log(`${id} ${name} 成功 (${Date.now() - started}ms)`); break; }
         tried.push(`${name}: 403`);
       } catch (error) { tried.push(`${name}: ${String(error?.message || error).slice(0, 60)}`); }
       log(`${id} ${tried[tried.length - 1]} (${Date.now() - started}ms)`);
     }
-    if (!url) {
+    if (!url && !badSources.has('yt-dlp')) {
       log(`${id} 改用 yt-dlp…`);
       try {
         const candidate = await ytDlpUrl(id);
-        if (await probe(candidate)) url = candidate; else tried.push('yt-dlp: 403');
+        if (await probe(candidate)) { url = candidate; source = 'yt-dlp'; log(`${id} yt-dlp 成功`); } else tried.push('yt-dlp: 403');
       } catch (error) { tried.push(error.message); }
     }
     if (!url) log(`${id} 全部失败：${tried.join('；')}`);
@@ -296,7 +305,7 @@ function registerYtMusic(root, entry) {
       const msg = 'YouTube 拒绝提供音频。' + (tried.some(t => t === '未安装 yt-dlp') ? '可以安装 yt-dlp 作为备援（PowerShell 执行 winget install yt-dlp）后重试。' : '') + '（' + tried.join('；') + '）';
       throw Error(msg);
     }
-    urlCache.set(id, { url, expires: Date.now() + URL_TTL_MS });
+    urlCache.set(id, { url, source, expires: Date.now() + URL_TTL_MS });
     if (urlCache.size > 100) urlCache.delete(urlCache.keys().next().value);
     return url;
   }
@@ -308,7 +317,12 @@ function registerYtMusic(root, entry) {
     if (!validVideoId(id)) return fail(400, '无效的歌曲编号');
     const headers = {};
     const range = request.headers.get('range');
-    headers.Range = range && /^bytes=\d*-\d*$/.test(range) ? range : 'bytes=0-'; // googlevideo 对无 Range 的请求会限速
+    // 每次最多向 googlevideo 要 10 MB（与 yt-dlp 相同），开放式范围较容易被限速或拒绝
+    const CHUNK = 10 * 1024 * 1024;
+    const m = /^bytes=(\d+)-(\d*)$/.exec(range || 'bytes=0-');
+    const start = m ? Number(m[1]) : 0;
+    const end = m && m[2] ? Math.min(Number(m[2]), start + CHUNK - 1) : start + CHUNK - 1;
+    headers.Range = `bytes=${start}-${end}`;
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         let url;
@@ -316,13 +330,23 @@ function registerYtMusic(root, entry) {
         catch (error) { return fail(403, error.message); }
         const res = await net.fetch(url, { method: request.method, headers, signal: request.signal });
         log(`${id} 串流 ${headers.Range} → ${res.status} ${res.headers.get('content-type') || ''}`);
-        if ((res.status === 403 || res.status === 410) && attempt === 0) { res.body?.cancel().catch(() => {}); continue; }
-        if (res.status >= 400) { res.body?.cancel().catch(() => {}); return fail(res.status, `音频服务器回应 ${res.status}`); }
+        if ((res.status === 403 || res.status === 410) && attempt === 0) {
+          res.body?.cancel().catch(() => {});
+          const bad = urlCache.get(id)?.source;
+          if (bad) { badSources.add(bad); log(`${id} ${bad} 播放中途被拒，改用其他方式`); }
+          urlCache.delete(id);
+          continue;
+        }
+        if (res.status >= 400) { res.body?.cancel().catch(() => {}); const bad = urlCache.get(id)?.source; if (res.status === 403 && bad) { badSources.add(bad); urlCache.delete(id); } return fail(res.status, `音频服务器回应 ${res.status}（${bad || '未知方式'}）`); }
         errors.delete(id);
         const out = new Headers(cors);
         for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) { const v = res.headers.get(h); if (v) out.set(h, v); }
         if (!out.has('accept-ranges')) out.set('accept-ranges', 'bytes');
-        if (!range && res.status === 206) { out.delete('content-range'); return new Response(res.body, { status: 200, headers: out }); }
+        if (!range && res.status === 206) {
+          // 客户端未要求范围：若这一段已是整个文件就回 200，否则照样回 206 让播放器续读
+          const total = /\/(\d+)$/.exec(res.headers.get('content-range') || '')?.[1];
+          if (total && Number(total) <= CHUNK) { out.delete('content-range'); return new Response(res.body, { status: 200, headers: out }); }
+        }
         return new Response(res.body, { status: res.status, headers: out });
       }
       return fail(403, '音频链接已失效，重试后仍被拒绝');
