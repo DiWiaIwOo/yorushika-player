@@ -17,7 +17,16 @@ export function mountYtMusic(host:HTMLElement,play:(queue:MediaRecord[],index:nu
  const status=document.createElement('p');status.className='source-status';status.setAttribute('role','status');
  const lists=document.createElement('div');lists.className='profile-routing-list';
  const tracks=document.createElement('div');tracks.className='source-list';
- box.append(head,note,search,status,lists,tracks);host.append(box);
+ // Google 会挡内嵌浏览器登录，改为从使用者自己的浏览器复制 Cookie。
+ const cookieForm=document.createElement('form');cookieForm.className='source-form ytmusic-cookie';cookieForm.hidden=true;
+ const steps=document.createElement('ol');
+ for(const step of ['用 Chrome 或 Edge 打开 music.youtube.com 并登录。','按 F12 打开开发者工具，切换到「Network（网络）」分页，然后按 F5 重新整理页面。','在列表中点任意一个 music.youtube.com 的请求（例如 browse），在「Request Headers（请求标头）」找到 cookie，复制它的整段值。','贴到下面的框里，按「登录」。Cookie 等同登录凭证，只会加密保存在本机，请勿分享给他人。'])
+  {const li=document.createElement('li');li.textContent=step;steps.append(li);}
+ const cookieInput=document.createElement('textarea');cookieInput.rows=3;cookieInput.placeholder='贴上 cookie 值';cookieInput.setAttribute('aria-label','YouTube Music Cookie');
+ const cookieGo=document.createElement('button');cookieGo.className='secondary';cookieGo.textContent='登录';
+ cookieForm.append(steps,cookieInput,cookieGo);
+ box.append(head,note,cookieForm,search,status,lists,tracks);host.append(box);
+ cookieForm.onsubmit=ev=>{ev.preventDefault();const v=cookieInput.value;if(!v.trim())return;cookieGo.disabled=true;void task(async()=>{await window.ytmusic.loginCookie(v);cookieInput.value='';cookieForm.hidden=true;await refresh();}).finally(()=>cookieGo.disabled=false);};
 
  const showTracks=(rows:PlatformTrack[])=>{
   tracks.replaceChildren();if(!rows.length){tracks.textContent='没有歌曲。';return;}
@@ -35,7 +44,7 @@ export function mountYtMusic(host:HTMLElement,play:(queue:MediaRecord[],index:nu
    await task(async()=>{for(const p of await window.ytmusic.playlists()){const b=document.createElement('button');b.type='button';b.className='quiet';b.textContent=p.name;b.onclick=()=>void task(async()=>showTracks(await window.ytmusic.tracks(p.id)));lists.append(b);}});
   }else{
    action.textContent='登录 YouTube Music';
-   action.onclick=()=>{action.disabled=true;void task(async()=>{await window.ytmusic.login();await refresh();}).finally(()=>action.disabled=false);};
+   action.onclick=()=>{cookieForm.hidden=!cookieForm.hidden;};
   }
  };
  void refresh();

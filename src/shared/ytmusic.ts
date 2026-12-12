@@ -4,6 +4,7 @@ export interface YtMusicStatus { loggedIn: boolean; name?: string }
 export interface YtMusicApi {
   status(): Promise<YtMusicStatus>;
   login(): Promise<YtMusicStatus>;
+  loginCookie(cookie: string): Promise<YtMusicStatus>;
   logout(): Promise<void>;
   playlists(): Promise<PlatformPlaylist[]>;
   tracks(id: string): Promise<PlatformTrack[]>;

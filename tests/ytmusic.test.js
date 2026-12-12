@@ -12,3 +12,9 @@ test('YouTube Music 曲目映射：拒绝无效编号', () => {
   assert.equal(mapItem({ id: '../etc', title: 'x' }), null);
   assert.equal(mapItem({ id: 'dQw4w9WgXcQ' }), null);
 });
+const { normalizeCookie } = require('../src/main/online/ytmusic.cjs');
+test('YouTube Music Cookie：接受 cookie: 前綴並要求 SAPISID', () => {
+  assert.equal(normalizeCookie('cookie: SID=a; SAPISID=b\n'), 'SID=a; SAPISID=b');
+  assert.equal(normalizeCookie('SID=a; HSID=c'), '');
+  assert.equal(normalizeCookie('SAPISID=中文'), '');
+});

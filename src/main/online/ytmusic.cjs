@@ -41,6 +41,15 @@ function mapItem(item) {
   return { id, title, artist, ...(album ? { album } : {}), ...(/^https:\/\//.test(cover) ? { cover } : {}) };
 }
 
+/** 整理貼上的 Cookie：接受「cookie: ...」整行或純值，去掉換行，並確認含登入用的 SAPISID。 */
+function normalizeCookie(raw) {
+  if (typeof raw !== 'string' || raw.length > 20000) return '';
+  const value = raw.trim().replace(/^cookie\s*:\s*/i, '').replace(/[\r\n]+/g, ' ').trim();
+  if (!/^[\x20-\x7e]+$/.test(value)) return '';
+  const names = new Set(value.split(';').map(p => p.split('=')[0].trim()));
+  return names.has('SAPISID') || names.has('__Secure-3PAPISID') ? value : '';
+}
+
 function registerYtMusic(root, entry) {
   const file = path.join(root, 'ytmusic-account.enc');
   let cookie = '';
@@ -126,6 +135,18 @@ function registerYtMusic(root, entry) {
     cookie = value; client = null; save();
     return status();
   });
+  /** 使用者從自己瀏覽器複製的 Cookie 標頭登入（Google 會擋內嵌瀏覽器登入）。 */
+  ipcMain.handle('ytmusic:login-cookie', async (e, raw) => {
+    auth(e);
+    const value = normalizeCookie(raw);
+    if (!value) throw Error('Cookie 格式不正確：需包含 SAPISID 或 __Secure-3PAPISID，請確認是在已登入的 music.youtube.com 複製的。');
+    const previous = cookie;
+    cookie = value; client = null;
+    const result = await status().catch(error => { cookie = previous; client = null; throw error; });
+    if (!result.loggedIn) { cookie = previous; client = null; throw Error('YouTube 不接受這組 Cookie，可能已過期，請重新複製。'); }
+    save();
+    return result;
+  });
   ipcMain.handle('ytmusic:logout', e => { auth(e); cookie = ''; client = null; urlCache.clear(); try { fs.rmSync(file, { force: true }); } catch {} });
   ipcMain.handle('ytmusic:playlists', async e => {
     auth(e);
@@ -208,4 +229,4 @@ function registerYtMusic(root, entry) {
   return { stream };
 }
 
-module.exports = { registerYtMusic, mapItem };
+module.exports = { registerYtMusic, mapItem, normalizeCookie };
