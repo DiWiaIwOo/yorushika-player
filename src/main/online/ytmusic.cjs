@@ -245,6 +245,7 @@ function registerYtMusic(root, entry) {
   });
 
   const errors = new Map();
+  let ytDlpAvailable; // undefined = 尚未检测
   /** 播放中途被 YouTube 拒绝过的取得方式，本次执行期间不再使用。 */
   const strikes = new Map(); // 方式 → { n, until }
   const badSources = { has: name => { const v = strikes.get(name); return !!v && v.n >= 2 && v.until > Date.now(); },
@@ -283,7 +284,7 @@ function registerYtMusic(root, entry) {
   /** 备援：使用者电脑上若装了 yt-dlp（会持续跟进 YouTube 的防护），用它取得音频直链。 */
   function ytDlpUrl(id) {
     const exe = process.env.YORUSHIKA_YTDLP || 'yt-dlp';
-    const args = ['-f', 'bestaudio[ext=m4a]/bestaudio/best', '-g', '--no-playlist', '--no-warnings', '--js-runtimes', 'node', `https://music.youtube.com/watch?v=${id}`];
+    const args = ['-f', '140/bestaudio[ext=m4a]/bestaudio/best', '-g', '--no-playlist', '--no-warnings', '--js-runtimes', 'node', `https://music.youtube.com/watch?v=${id}`];
     if (cookie) { writeCookieFile(); args.unshift('--cookies', tmpCookieFile); }
     return new Promise((resolve, reject) => {
       execFile(exe, args, { timeout: 60000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
@@ -305,14 +306,25 @@ function registerYtMusic(root, entry) {
     if (failed && failed.until > Date.now()) throw Error(failed.msg);
     const c = await yt();
     const tried = [];
-    const attempts = [
-      ['YTMUSIC', async () => (await c.music.getInfo(id)).chooseFormat({ type: 'audio', quality: 'best' })],
-      ...['IOS', 'TV', 'ANDROID_VR', 'WEB_EMBEDDED', 'MWEB'].map(client => [client, async () => (await c.getBasicInfo(id, { client })).chooseFormat({ type: 'audio', quality: 'best' })]),
-    ];
+    // 所有方式固定使用同一个音频格式（itag 140：AAC 128k），中途换方式时字节位置仍对得上同一个档案
+    const pick = info => { try { return info.chooseFormat({ itag: 140 }); } catch { return info.chooseFormat({ type: 'audio', quality: 'best', format: 'mp4' }); } };
     let url = '';
-    const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Error('逾时')), ms))]);
     let source = '';
+    // yt-dlp 能处理 YouTube 的验证，是唯一能完整读取的方式，装了就优先使用
+    if (ytDlpAvailable !== false && !badSources.has('yt-dlp')) {
+      try {
+        const candidate = await ytDlpUrl(id);
+        ytDlpAvailable = true;
+        if (await probe(candidate)) { url = candidate; source = 'yt-dlp'; log(`${id} yt-dlp 成功`); } else tried.push('yt-dlp: 403');
+      } catch (error) { if (error.message === '未安装 yt-dlp') ytDlpAvailable = false; tried.push(error.message); log(`${id} ${error.message}`); }
+    }
+    const attempts = [
+      ['YTMUSIC', async () => pick(await c.music.getInfo(id))],
+      ...['IOS', 'TV', 'ANDROID_VR', 'WEB_EMBEDDED', 'MWEB'].map(client => [client, async () => pick(await c.getBasicInfo(id, { client }))]),
+    ];
+    const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Error('逾时')), ms))]);
     for (const [name, get] of attempts) {
+      if (url) break;
       if (badSources.has(name)) continue;
       const started = Date.now();
       try {
@@ -321,13 +333,6 @@ function registerYtMusic(root, entry) {
         tried.push(`${name}: 403`);
       } catch (error) { tried.push(`${name}: ${String(error?.message || error).slice(0, 60)}`); }
       log(`${id} ${tried[tried.length - 1]} (${Date.now() - started}ms)`);
-    }
-    if (!url && !badSources.has('yt-dlp')) {
-      log(`${id} 改用 yt-dlp…`);
-      try {
-        const candidate = await ytDlpUrl(id);
-        if (await probe(candidate)) { url = candidate; source = 'yt-dlp'; log(`${id} yt-dlp 成功`); } else tried.push('yt-dlp: 403');
-      } catch (error) { tried.push(error.message); }
     }
     if (!url) log(`${id} 全部失败：${tried.join('；')}`);
     if (!url) {
