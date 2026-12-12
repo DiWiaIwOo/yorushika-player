@@ -71,6 +71,9 @@ contextBridge.exposeInMainWorld('netease',netease);
 import type {PlatformAccountsApi} from '../shared/platform-accounts';
 const platformAccounts:PlatformAccountsApi={hasSession:p=>ipcRenderer.invoke('platform:has-session',p),search:(p,query)=>ipcRenderer.invoke('platform:search',p,query),lyrics:(p,id,title,artist)=>ipcRenderer.invoke('platform:lyrics',p,id,title,artist),playbackError:(p,id)=>ipcRenderer.invoke('platform:playback-error',p,id),qr:p=>ipcRenderer.invoke('platform:qr',p),poll:p=>ipcRenderer.invoke('platform:poll',p),status:(p,force)=>ipcRenderer.invoke('platform:status',p,force),playlists:(p,force)=>ipcRenderer.invoke('platform:playlists',p,force),tracks:(p,id)=>ipcRenderer.invoke('platform:tracks',p,id),logout:p=>ipcRenderer.invoke('platform:logout',p)};
 contextBridge.exposeInMainWorld('platformAccounts',platformAccounts);
+import type {YtMusicApi} from '../shared/ytmusic';
+const ytmusic:YtMusicApi={status:()=>ipcRenderer.invoke('ytmusic:status'),login:()=>ipcRenderer.invoke('ytmusic:login'),logout:()=>ipcRenderer.invoke('ytmusic:logout'),playlists:()=>ipcRenderer.invoke('ytmusic:playlists'),tracks:id=>ipcRenderer.invoke('ytmusic:tracks',id),search:q=>ipcRenderer.invoke('ytmusic:search',q)};
+contextBridge.exposeInMainWorld('ytmusic',ytmusic);
 
 import type {ListenTogetherApi} from '../shared/listen-together';
 const listenTogether:ListenTogetherApi={

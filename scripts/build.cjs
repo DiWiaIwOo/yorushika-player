@@ -37,3 +37,7 @@ const uiResult = ui.emit();
 const uiErrors = ts.getPreEmitDiagnostics(ui).concat(uiResult.diagnostics);
 if (uiErrors.length) { console.error(ts.formatDiagnosticsWithColorAndContext(uiErrors, {getCanonicalFileName:f=>f,getCurrentDirectory:()=>root,getNewLine:()=> '\n'})); process.exitCode=1; }
 else fs.writeFileSync(path.join(root, 'dist/browser/package.json'), '{"type":"module"}');
+
+// 繁体中文界面使用的 OpenCC 浏览器字典（仅在选择繁体时按需加载）。
+const opencc = path.join(modules, 'opencc-js/dist/esm/cn2t.js');
+if (fs.existsSync(opencc)) { fs.mkdirSync(path.join(root, 'dist/browser/vendor'), { recursive: true }); fs.copyFileSync(opencc, path.join(root, 'dist/browser/vendor/opencc-cn2t.js')); }

@@ -1,0 +1,209 @@
+// YouTube Music（非官方）：通过 youtubei.js 读取账号歌单、搜索并解析音频流。
+// 注意：YouTube 未提供第三方播放 API，此功能属非官方用法，可能违反 YouTube 服务条款，
+// 且 YouTube 更新后可能失效（届时更新 youtubei.js 依赖即可）。
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { ipcMain, safeStorage, BrowserWindow, session, net } = require('electron');
+
+const URL_TTL_MS = 5 * 60 * 1000;
+const validVideoId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id);
+const validPlaylistId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,80}$/.test(id);
+
+let libPromise = null;
+/** youtubei.js 为 ESM，按需加载；并提供解密播放器签名所需的 JS 求值器（在隔离 vm 中运行）。 */
+function lib() {
+  if (!libPromise) libPromise = import('youtubei.js').then(mod => {
+    mod.Platform.shim.eval = async (data, env) => {
+      const props = [];
+      if (env.n) props.push(`n: exportedVars.nFunction(${JSON.stringify(env.n)})`);
+      if (env.sig) props.push(`sig: exportedVars.sigFunction(${JSON.stringify(env.sig)})`);
+      const code = `(function(){${data.output}\nreturn { ${props.join(', ')} };})()`;
+      return vm.runInNewContext(code, {}, { timeout: 5000 });
+    };
+    return mod;
+  });
+  return libPromise;
+}
+
+const text = v => (typeof v === 'string' ? v : v?.text ?? v?.toString?.() ?? '').trim();
+
+/** 将 youtubei.js 的歌曲条目转换为播放器通用曲目结构。 */
+function mapItem(item) {
+  const id = item?.id ?? item?.video_id ?? item?.endpoint?.payload?.videoId;
+  if (!validVideoId(id)) return null;
+  const title = text(item.title) || text(item.name);
+  if (!title) return null;
+  const artist = (item.artists ?? item.authors ?? []).map(a => text(a.name)).filter(Boolean).join(' / ') || text(item.author?.name ?? item.author);
+  const album = text(item.album?.name);
+  const thumbs = item.thumbnail?.contents ?? item.thumbnails ?? [];
+  const cover = Array.isArray(thumbs) && thumbs.length ? String(thumbs[thumbs.length - 1].url || '') : '';
+  return { id, title, artist, ...(album ? { album } : {}), ...(/^https:\/\//.test(cover) ? { cover } : {}) };
+}
+
+function registerYtMusic(root, entry) {
+  const file = path.join(root, 'ytmusic-account.enc');
+  let cookie = '';
+  let client = null;
+  let clientKey = '';
+  const urlCache = new Map();
+
+  if (safeStorage.isEncryptionAvailable() && fs.existsSync(file)) {
+    try { cookie = String(JSON.parse(safeStorage.decryptString(fs.readFileSync(file))).cookie || ''); } catch { cookie = ''; }
+  }
+  function save() {
+    if (!safeStorage.isEncryptionAvailable()) throw Error('系统加密不可用，无法安全保存登录状态');
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(file, safeStorage.encryptString(JSON.stringify({ cookie })));
+  }
+  function auth(e) {
+    if (e.senderFrame !== e.sender.mainFrame || e.senderFrame.url !== entry) throw Error('无效请求');
+  }
+  async function yt() {
+    if (client && clientKey === cookie) return client;
+    const { Innertube } = await lib();
+    client = await Innertube.create({
+      retrieve_player: true,
+      ...(cookie ? { cookie } : {}),
+      fetch: (input, init) => net.fetch(input instanceof Request ? input.url : String(input), init instanceof Request ? undefined : init),
+    });
+    clientKey = cookie;
+    urlCache.clear();
+    return client;
+  }
+  async function call(fn) {
+    try { return await fn(await yt()); }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw Error(`YouTube Music 请求失败：${msg.slice(0, 160)}`);
+    }
+  }
+
+  /** 在独立会话中打开 Google 官方登录页，登录成功后取出 youtube.com Cookie。 */
+  function openLogin() {
+    const loginSession = session.fromPartition('ytmusic-login-' + require('node:crypto').randomUUID());
+    // Google 会拒绝带 Electron 标识的浏览器登录，使用普通桌面 Chrome UA。
+    loginSession.setUserAgent(loginSession.getUserAgent().replace(/\s*(Electron|yorushika-player)\/\S+/gi, ''));
+    const win = new BrowserWindow({ title: 'YouTube Music 登录', width: 900, height: 780, autoHideMenuBar: true, webPreferences: { session: loginSession, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    win.on('page-title-updated', ev => ev.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    let done = false, timer;
+    return new Promise(resolve => {
+      const finish = async result => {
+        if (done) return; done = true; clearInterval(timer);
+        if (!win.isDestroyed()) win.close();
+        try { await loginSession.clearStorageData(); } catch {}
+        resolve(result);
+      };
+      win.on('closed', () => void finish(''));
+      timer = setInterval(async () => {
+        try {
+          const url = win.webContents.getURL();
+          if (!/^https:\/\/music\.youtube\.com\//.test(url)) return;
+          const cookies = await loginSession.cookies.get({ domain: '.youtube.com' });
+          if (!cookies.some(c => c.name === 'SAPISID' && c.value)) return;
+          await finish(cookies.map(c => `${c.name}=${c.value}`).join('; '));
+        } catch {}
+      }, 1500);
+      win.loadURL('https://accounts.google.com/ServiceLogin?service=youtube&continue=' + encodeURIComponent('https://music.youtube.com/')).catch(() => void finish(''));
+    });
+  }
+
+  async function status() {
+    if (!cookie) return { loggedIn: false };
+    return call(async c => {
+      let name = '';
+      try { const info = await c.account.getInfo(); name = text(info?.contents?.contents?.[0]?.account_name) || ''; } catch {}
+      return { loggedIn: Boolean(c.session.logged_in), ...(name ? { name } : {}) };
+    });
+  }
+
+  ipcMain.handle('ytmusic:status', async e => { auth(e); return status(); });
+  ipcMain.handle('ytmusic:login', async e => {
+    auth(e);
+    const value = await openLogin();
+    if (!value) return { loggedIn: false };
+    cookie = value; client = null; save();
+    return status();
+  });
+  ipcMain.handle('ytmusic:logout', e => { auth(e); cookie = ''; client = null; urlCache.clear(); try { fs.rmSync(file, { force: true }); } catch {} });
+  ipcMain.handle('ytmusic:playlists', async e => {
+    auth(e);
+    if (!cookie) throw Error('YouTube Music 尚未登录');
+    return call(async c => {
+      const lib = await c.music.getLibrary();
+      const items = (lib.contents ?? []).flatMap(section => section?.contents ?? section?.items ?? []);
+      const out = [{ id: 'LM', name: '喜欢的音乐', count: 0 }];
+      for (const it of items) {
+        const id = String(it?.id ?? it?.endpoint?.payload?.browseId ?? '').replace(/^VL/, '');
+        if (validPlaylistId(id) && id !== 'LM' && !out.some(p => p.id === id)) out.push({ id, name: text(it.title) || id, count: 0 });
+      }
+      return out;
+    });
+  });
+  ipcMain.handle('ytmusic:tracks', async (e, id) => {
+    auth(e);
+    if (!validPlaylistId(id)) throw Error('无效的歌单编号');
+    return call(async c => {
+      let pl = await c.music.getPlaylist(id);
+      const tracks = [];
+      for (let page = 0; page < 10; page++) {
+        for (const it of pl.items ?? []) { const t = mapItem(it); if (t) tracks.push(t); }
+        if (!pl.has_continuation) break;
+        pl = await pl.getContinuation();
+      }
+      return tracks;
+    });
+  });
+  ipcMain.handle('ytmusic:search', async (e, query) => {
+    auth(e);
+    if (typeof query !== 'string' || !query.trim() || query.length > 200) return [];
+    return call(async c => {
+      const res = await c.music.search(query.trim(), { type: 'song' });
+      const items = (res.contents ?? []).flatMap(shelf => shelf?.contents ?? []);
+      return items.map(mapItem).filter(Boolean).slice(0, 30);
+    });
+  });
+
+  async function resolveUrl(id, force) {
+    const hit = urlCache.get(id);
+    if (!force && hit && hit.expires > Date.now()) return hit.url;
+    const c = await yt();
+    const info = await c.music.getInfo(id);
+    const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+    const url = await format.decipher(c.session.player);
+    if (!/^https:\/\/[^/]*\.googlevideo\.com\//.test(url)) throw Error('音源地址未通过校验');
+    urlCache.set(id, { url, expires: Date.now() + URL_TTL_MS });
+    if (urlCache.size > 100) urlCache.delete(urlCache.keys().next().value);
+    return url;
+  }
+
+  /** 供 local-media://ytmusic/<videoId> 使用：转发 Range 请求到 googlevideo。 */
+  async function stream(id, request) {
+    if (!validVideoId(id)) return new Response('Invalid id', { status: 400 });
+    const headers = {};
+    const range = request.headers.get('range');
+    if (range && /^bytes=\d*-\d*$/.test(range)) headers.Range = range;
+    else headers.Range = 'bytes=0-'; // googlevideo 对无 Range 的大文件请求会限速
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let url;
+      try { url = await resolveUrl(id, attempt > 0); }
+      catch (error) { return new Response(`YouTube Music：${error.message}`, { status: 403 }); }
+      const res = await net.fetch(url, { method: request.method, headers, signal: request.signal });
+      if ((res.status === 403 || res.status === 410) && attempt === 0) { res.body?.cancel().catch(() => {}); continue; }
+      const out = new Headers();
+      for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) { const v = res.headers.get(h); if (v) out.set(h, v); }
+      if (!range && res.status === 206) {
+        // 客户端未请求范围时以 200 返回完整内容
+        out.delete('content-range');
+        return new Response(res.body, { status: 200, headers: out });
+      }
+      return new Response(res.body, { status: res.status, headers: out });
+    }
+    return new Response('Unavailable', { status: 403 });
+  }
+
+  return { stream };
+}
+
+module.exports = { registerYtMusic, mapItem };

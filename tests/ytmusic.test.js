@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { mapItem } = require('../src/main/online/ytmusic.cjs');
+
+test('YouTube Music 曲目映射：保留编号、歌名、歌手与 https 封面', () => {
+  const row = mapItem({ id: 'dQw4w9WgXcQ', title: 'ただ君に晴れ', artists: [{ name: 'ヨルシカ' }], album: { name: '負け犬にアンコールはいらない' }, thumbnail: { contents: [{ url: 'http://x' }, { url: 'https://i.ytimg.com/a.jpg' }] } });
+  assert.deepEqual(row, { id: 'dQw4w9WgXcQ', title: 'ただ君に晴れ', artist: 'ヨルシカ', album: '負け犬にアンコールはいらない', cover: 'https://i.ytimg.com/a.jpg' });
+});
+test('YouTube Music 曲目映射：拒绝无效编号', () => {
+  assert.equal(mapItem({ id: '../etc', title: 'x' }), null);
+  assert.equal(mapItem({ id: 'dQw4w9WgXcQ' }), null);
+});
