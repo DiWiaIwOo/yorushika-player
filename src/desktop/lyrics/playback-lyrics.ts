@@ -2,6 +2,7 @@ import type { CollectionApi, Lyrics } from '../../shared/collection.js';
 import { lyricOffset } from '../../shared/lyric-timing.js';
 import { matchRecoveryTrack, trackIdentity } from '../online/track-identity.js';
 import { readCachedPlaybackLyrics, writeCachedPlaybackLyrics } from './lyrics-cache.js';
+import { isTraditional, toTraditional } from '../localization/traditional.js';
 
 type LyricServices = {
   netease: (id: string) => Promise<Lyrics>;
@@ -92,6 +93,11 @@ export async function loadPlaybackLyrics(
   // 只要拿到有效歌词就立刻写入持久化双键缓存，保证后续无论何种入口再听都稳有歌词
   if (hasTracks(lyrics)) {
     writeCachedPlaybackLyrics([id, target, ...(audioId ? [audioId] : [])], title, lyrics);
+  }
+
+  // 繁体中文介面：只把翻译行转成繁体（台湾用语），日文原文与罗马音保持不动；缓存仍存原始资料
+  if (isTraditional() && lyrics.tracks?.translation?.length) {
+    lyrics = { ...lyrics, tracks: { ...lyrics.tracks, translation: lyrics.tracks.translation.map(line => ({ ...line, text: toTraditional(line.text) })) } };
   }
 
   return { lyrics, audioId };
