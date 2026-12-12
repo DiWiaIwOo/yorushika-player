@@ -526,7 +526,9 @@ player.prepare=async item=>{
  attemptedSources.add(result.id);if(result.kind==='mv')mvOrigin=recoveryOrigins.get(result.id)??mvOrigin;
  return result;
 };
-player.addEventListener('failure',event=>{if(recovering||!player.current)return;recovering=true;
+player.addEventListener('failure',event=>{if(recovering||!player.current)return;
+ if(player.current.id.startsWith('ytmusic:')){notify(String((event as CustomEvent).detail??'YouTube Music 播放失败'));return;}
+ recovering=true;
  const ticket=recoveryTicket,item=player.current;attemptedSources.add(item.id);
  const failedPlatform=/^(netease|qq|kugou)(?:-mv)?:/.exec(item.id)?.[1] as SourceId|undefined;
  if(failedPlatform){lastPlaybackFailure=`${sourceNames[failedPlatform]}${routingReason(new Error(String((event as CustomEvent).detail??'')))}`;notify(lastPlaybackFailure+'，正在按音源顺位尝试其他完整音源。');}

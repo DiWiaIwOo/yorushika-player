@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { execFile } = require('node:child_process');
 const { ipcMain, safeStorage, BrowserWindow, session, net } = require('electron');
 
 const URL_TTL_MS = 5 * 60 * 1000;
@@ -144,6 +145,8 @@ function registerYtMusic(root, entry) {
     });
   }
 
+  ipcMain.handle('ytmusic:playback-error', (e, id) => { auth(e); return errors.get(String(id)) || 'YouTube Music 播放失败，请检查网络或登录状态。'; });
+
   /** 有已保存的 Cookie 即视为已登录；网络或解析偶发失败时不把使用者踢回未登录状态。 */
   async function status() {
     if (!cookie) return { loggedIn: false };
@@ -216,14 +219,77 @@ function registerYtMusic(root, entry) {
     });
   });
 
+  const errors = new Map();
+  const tmpCookieFile = path.join(root, 'ytmusic-cookies.txt');
+
+  /** 以 1 字节 Range 请求确认 googlevideo 真的肯给音频（YouTube 常对部分客户端类型回 403）。 */
+  async function probe(url) {
+    if (!/^https:\/\/[^/]*\.googlevideo\.com\//.test(url)) return false;
+    try {
+      const res = await net.fetch(url, { headers: { Range: 'bytes=0-1' } });
+      res.body?.cancel().catch(() => {});
+      return res.status === 200 || res.status === 206;
+    } catch { return false; }
+  }
+
+  /** 把 Cookie 标头写成 yt-dlp 可读的 Netscape 格式（仅在调用 yt-dlp 期间存在）。 */
+  function writeCookieFile() {
+    const exp = Math.floor(Date.now() / 1000) + 86400 * 30;
+    const lines = ['# Netscape HTTP Cookie File'];
+    for (const part of cookie.split(';')) {
+      const i = part.indexOf('='); if (i < 1) continue;
+      const name = part.slice(0, i).trim(), value = part.slice(i + 1).trim();
+      lines.push(['.youtube.com', 'TRUE', '/', 'TRUE', exp, name, value].join('\t'));
+    }
+    fs.writeFileSync(tmpCookieFile, lines.join('\n') + '\n', { mode: 0o600 });
+  }
+
+  /** 备援：使用者电脑上若装了 yt-dlp（会持续跟进 YouTube 的防护），用它取得音频直链。 */
+  function ytDlpUrl(id) {
+    const exe = process.env.YORUSHIKA_YTDLP || 'yt-dlp';
+    const args = ['-f', 'bestaudio[ext=m4a]/bestaudio', '-g', '--no-playlist', '--no-warnings', `https://music.youtube.com/watch?v=${id}`];
+    if (cookie) { writeCookieFile(); args.unshift('--cookies', tmpCookieFile); }
+    return new Promise((resolve, reject) => {
+      execFile(exe, args, { timeout: 60000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
+        if (cookie) fs.rm(tmpCookieFile, { force: true }, () => {});
+        if (error) {
+          if (error.code === 'ENOENT') return reject(Error('未安装 yt-dlp'));
+          return reject(Error('yt-dlp：' + String(stderr || error.message).trim().split(/\r?\n/).pop().slice(0, 200)));
+        }
+        const url = String(stdout).trim().split(/\r?\n/)[0];
+        resolve(url);
+      });
+    });
+  }
+
   async function resolveUrl(id, force) {
     const hit = urlCache.get(id);
     if (!force && hit && hit.expires > Date.now()) return hit.url;
     const c = await yt();
-    const info = await c.music.getInfo(id);
-    const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-    const url = await format.decipher(c.session.player);
-    if (!/^https:\/\/[^/]*\.googlevideo\.com\//.test(url)) throw Error('音源地址未通过校验');
+    const tried = [];
+    const attempts = [
+      ['YTMUSIC', async () => (await c.music.getInfo(id)).chooseFormat({ type: 'audio', quality: 'best' })],
+      ...['IOS', 'TV', 'ANDROID_VR', 'WEB_EMBEDDED', 'MWEB'].map(client => [client, async () => (await c.getBasicInfo(id, { client })).chooseFormat({ type: 'audio', quality: 'best' })]),
+    ];
+    let url = '';
+    for (const [name, get] of attempts) {
+      try {
+        const format = await get();
+        const candidate = await format.decipher(c.session.player);
+        if (await probe(candidate)) { url = candidate; break; }
+        tried.push(`${name}: 403`);
+      } catch (error) { tried.push(`${name}: ${String(error?.message || error).slice(0, 60)}`); }
+    }
+    if (!url) {
+      try {
+        const candidate = await ytDlpUrl(id);
+        if (await probe(candidate)) url = candidate; else tried.push('yt-dlp: 403');
+      } catch (error) { tried.push(error.message); }
+    }
+    if (!url) {
+      const msg = 'YouTube 拒绝提供音频。' + (tried.some(t => t === '未安装 yt-dlp') ? '可以安装 yt-dlp 作为备援（PowerShell 执行 winget install yt-dlp）后重试。' : '') + '（' + tried.join('；') + '）';
+      throw Error(msg);
+    }
     urlCache.set(id, { url, expires: Date.now() + URL_TTL_MS });
     if (urlCache.size > 100) urlCache.delete(urlCache.keys().next().value);
     return url;
@@ -239,7 +305,7 @@ function registerYtMusic(root, entry) {
     for (let attempt = 0; attempt < 2; attempt++) {
       let url;
       try { url = await resolveUrl(id, attempt > 0); }
-      catch (error) { return new Response(`YouTube Music：${error.message}`, { status: 403 }); }
+      catch (error) { errors.set(id, `YouTube Music：${error.message}`); return new Response(`YouTube Music：${error.message}`, { status: 403 }); }
       const res = await net.fetch(url, { method: request.method, headers, signal: request.signal });
       if ((res.status === 403 || res.status === 410) && attempt === 0) { res.body?.cancel().catch(() => {}); continue; }
       const out = new Headers();

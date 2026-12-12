@@ -9,4 +9,5 @@ export interface YtMusicApi {
   playlists(): Promise<PlatformPlaylist[]>;
   tracks(id: string): Promise<PlatformTrack[]>;
   search(query: string): Promise<PlatformTrack[]>;
+  playbackError(id: string): Promise<string>;
 }
