@@ -24,3 +24,11 @@ test('YouTube Music 歌單抽取：只取 VL 開頭的歌單並去重', () => {
   const data = { contents: { a: [item('VLPLabc123', '通勤'), item('VLPLabc123', '通勤'), item('VLLM', '喜歡'), item('UCartist', '歌手')] } };
   assert.deepEqual(extractPlaylists(data), [{ id: 'PLabc123', name: '通勤', count: 0 }]);
 });
+const { cleanTitle, artistCandidates } = require('../src/main/online/ytmusic.cjs');
+test('YouTube Music 曲名清理與歌手別名', () => {
+  assert.equal(cleanTitle('雲を抜け風下へ私だけ - Beyond the Clouds, Only Me Downwind'), '雲を抜け風下へ私だけ');
+  assert.equal(cleanTitle('ただ君に晴れ (Music Video)'), 'ただ君に晴れ');
+  assert.equal(cleanTitle('Replicant'), 'Replicant');
+  assert.deepEqual(artistCandidates('Yorushika'), ['ヨルシカ', 'Yorushika']);
+  assert.deepEqual(artistCandidates('ヨルシカ / suis'), ['ヨルシカ']);
+});

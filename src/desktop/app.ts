@@ -102,9 +102,9 @@ const lyricsView=new LyricsView(window.collection,notify);
 const settingsView=new SettingsView(themes,player,lyricsView,notify);
 async function resolveCoverUrlForId(id:string,rawName:string):Promise<string>{
  const shown=displayedCardCover(id,player.current?.id);if(shown)return shown;
- const onlineMatch=id.match(/^(netease|qq|kugou):(.+)$/);
+ const onlineMatch=id.match(/^(netease|qq|kugou|ytmusic):(.+)$/);
  let url=await window.collection.cover(id).catch(()=>'');
- if(!url&&onlineMatch)url=await onlineCover(window.collection,onlineMatch[2],rawName,onlineMatch[1] as 'netease'|'qq'|'kugou');
+ if(!url&&onlineMatch)url=await onlineCover(window.collection,onlineMatch[2],rawName,onlineMatch[1] as 'netease'|'qq'|'kugou'|'ytmusic');
  return url||'';
 }
 const lyricsDisplay=new LyricsDisplay(window.collection,time=>{if(Number.isFinite(player.media.duration))player.media.currentTime=Math.min(time,player.media.duration)},async(lyricsData,currentTime)=>{
@@ -479,7 +479,7 @@ updateVolume(volumePreferences.state.volume);
 element<HTMLInputElement>('seek').oninput=event=>{const seek=event.target as HTMLInputElement;seek.style.setProperty('--seek-progress',Number(seek.value)/10+'%');if(bilibiliState?.active)void window.sources.bilibiliVideoControl('seek',(bilibiliState.duration??0)*Number(seek.value)/1000).catch(()=>{});else player.seek(Number(seek.value)/1000);};
 for(const media of [player.audio,player.video])media.addEventListener('play',()=>document.querySelector('.online-video')?.replaceChildren());
 let coverRevision=0;
-async function updateCover(){const revision=++coverRevision;if(bilibiliState?.active)return;const id=player.current?.id;const mini=document.querySelector<HTMLImageElement>('.mini-art img')!;const fallback='../renderer/yorushika-official-mark.svg';if(!id){mini.src=fallback;return;}const onlineMatch=id.match(/^(netease|qq|kugou):(.+)$/);let url=await window.collection.cover(id);if(!url&&onlineMatch)url=await onlineCover(window.collection,onlineMatch[2],player.current?.name??'',onlineMatch[1] as 'netease'|'qq'|'kugou');if(!url&&player.current?.kind==='mv'){const audio=mvOrigin?.id??await window.collection.audioForVideo(id);if(audio)url=await window.collection.cover(audio);}if(revision!==coverRevision||player.current?.id!==id||bilibiliState?.active)return;for(const img of [mini,document.querySelector<HTMLImageElement>('.listening-art img')])if(img){img.onerror=()=>{img.onerror=null;img.src=fallback;img.classList.remove('cover-image');};img.src=url||fallback;img.classList.toggle('cover-image',!!url);}}
+async function updateCover(){const revision=++coverRevision;if(bilibiliState?.active)return;const id=player.current?.id;const mini=document.querySelector<HTMLImageElement>('.mini-art img')!;const fallback='../renderer/yorushika-official-mark.svg';if(!id){mini.src=fallback;return;}const onlineMatch=id.match(/^(netease|qq|kugou|ytmusic):(.+)$/);let url=await window.collection.cover(id);if(!url&&onlineMatch)url=await onlineCover(window.collection,onlineMatch[2],player.current?.name??'',onlineMatch[1] as 'netease'|'qq'|'kugou'|'ytmusic');if(!url&&player.current?.kind==='mv'){const audio=mvOrigin?.id??await window.collection.audioForVideo(id);if(audio)url=await window.collection.cover(audio);}if(revision!==coverRevision||player.current?.id!==id||bilibiliState?.active)return;for(const img of [mini,document.querySelector<HTMLImageElement>('.listening-art img')])if(img){img.onerror=()=>{img.onerror=null;img.src=fallback;img.classList.remove('cover-image');};img.src=url||fallback;img.classList.toggle('cover-image',!!url);}}
 window.addEventListener('cover-changed',()=>void updateCover());
 let lastSessionSave=0;
 function saveSession(){if(player.current&&!player.restoring&&!/^(?:netease|qq|kugou|ytmusic):/.test(player.current.id))localStorage.setItem('playback-session',JSON.stringify({id:player.current.id,queue:player.queue.map(item=>item.id),position:Number.isFinite(player.media.currentTime)?player.media.currentTime:0}));}

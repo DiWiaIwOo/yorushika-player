@@ -8,7 +8,7 @@ const known = new Map<string, NeteaseTrack>();
 const pending = new Map<string, Promise<string>>();
 
 /** 记住当前在线队列中的曲目元信息（含专辑名），供播放页与封面匹配即时复用。 */
-export function rememberOnlineTracks(tracks: NeteaseTrack[], platform: 'netease' | 'qq' | 'kugou' = 'netease') {
+export function rememberOnlineTracks(tracks: NeteaseTrack[], platform: 'netease' | 'qq' | 'kugou' | 'ytmusic' = 'netease') {
   for (const track of tracks) known.set(`${platform}:${track.id}`, track);
   while (known.size > 400) known.delete(known.keys().next().value!);
 }
@@ -18,7 +18,7 @@ export function onlineCover(
   api: CollectionApi,
   id: string,
   name: string,
-  platform: 'netease' | 'qq' | 'kugou' = 'netease'
+  platform: 'netease' | 'qq' | 'kugou' | 'ytmusic' = 'netease'
 ): Promise<string> {
   const pendingKey = `${platform}:${id}`;
   const existing = pending.get(pendingKey);
@@ -31,14 +31,14 @@ export function onlineCover(
     let track = known.get(pendingKey) ?? { id, artist: parts.shift() ?? '', title: parts.join(' - ') };
     {
       if (!track.cover) {
-        const results = await (platform === 'netease' ? api.searchPlatformLyrics('netease', track.title, track.artist) : window.platformAccounts.search(platform, [track.title, track.artist].filter(Boolean).join(' '))).catch(() => []);
+        const results = await (platform === 'ytmusic' ? window.ytmusic.search([track.title, track.artist].filter(Boolean).join(' ')) : platform === 'netease' ? api.searchPlatformLyrics('netease', track.title, track.artist) : window.platformAccounts.search(platform, [track.title, track.artist].filter(Boolean).join(' '))).catch(() => []);
         const exact = results.find(item => item.id === id);
         if (exact) track = exact;
       }
       if (track.cover) {
         try {
           const url = new URL(track.cover);
-          if (['p1.music.126.net', 'p2.music.126.net', 'p3.music.126.net', 'p4.music.126.net', 'y.gtimg.cn'].includes(url.hostname)) {
+          if (['p1.music.126.net', 'p2.music.126.net', 'p3.music.126.net', 'p4.music.126.net', 'y.gtimg.cn', 'i.ytimg.com', 'lh3.googleusercontent.com', 'yt3.ggpht.com'].includes(url.hostname)) {
             url.protocol = 'https:';
             return await window.catalogCoverCache.save(key, url.href);
           }

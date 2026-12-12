@@ -147,6 +147,29 @@ function registerYtMusic(root, entry) {
     });
   }
 
+  /** 歌词：先到网易云公开接口找有时间轴的 LRC（含翻译），找不到再用 YouTube Music 自带的纯文字歌词。 */
+  ipcMain.handle('ytmusic:lyrics', async (e, id, title = '', artist = '') => {
+    auth(e);
+    const empty = { offset: 0, tracks: { original: [], translation: [], romaji: [] } };
+    if (!validVideoId(id)) return empty;
+    const parse = require('../../../dist/shared/collection.js').parseLyrics;
+    const { fetchNeteasePublicLyrics } = require('./cross-platform-lyrics.cjs');
+    const song = cleanTitle(title);
+    for (const name of artistCandidates(artist)) {
+      try {
+        const tracks = await fetchNeteasePublicLyrics({ fetchFn: (u, o) => net.fetch(u, o), parseLyrics: parse, title: song, artist: name });
+        if (tracks.original.length) { log(`${id} 歌词：网易云（${song} / ${name}）`); return { offset: 0, tracks }; }
+      } catch {}
+    }
+    try {
+      const shelf = await (await yt()).music.getLyrics(id);
+      const text = String(shelf?.description?.text ?? shelf?.description ?? '').trim();
+      if (text) { log(`${id} 歌词：YouTube Music 纯文字`); return { offset: 0, tracks: { original: parse(text), translation: [], romaji: [] } }; }
+    } catch {}
+    log(`${id} 找不到歌词（${song} / ${artist}）`);
+    return empty;
+  });
+
   ipcMain.handle('ytmusic:playback-error', (e, id) => { auth(e); return errors.get(String(id)) || 'YouTube Music 播放失败，请检查网络或登录状态。'; });
 
   /** 有已保存的 Cookie 即视为已登录；网络或解析偶发失败时不把使用者踢回未登录状态。 */
@@ -223,7 +246,11 @@ function registerYtMusic(root, entry) {
 
   const errors = new Map();
   /** 播放中途被 YouTube 拒绝过的取得方式，本次执行期间不再使用。 */
-  const badSources = new Set();
+  const strikes = new Map(); // 方式 → { n, until }
+  const badSources = { has: name => { const v = strikes.get(name); return !!v && v.n >= 2 && v.until > Date.now(); },
+    add: name => { const v = strikes.get(name); const n = v && v.until > Date.now() ? v.n + 1 : 1; strikes.set(name, { n, until: Date.now() + 10 * 60 * 1000 }); } };
+  /** 全部方式都失败时，60 秒内直接回报同一错误，避免播放器重试造成洗版。 */
+  const failedUntil = new Map();
   const tmpCookieFile = path.join(root, 'ytmusic-cookies.txt');
 
   /** 以 1 字节 Range 请求确认 googlevideo 真的肯给音频（YouTube 常对部分客户端类型回 403）。 */
@@ -256,7 +283,7 @@ function registerYtMusic(root, entry) {
   /** 备援：使用者电脑上若装了 yt-dlp（会持续跟进 YouTube 的防护），用它取得音频直链。 */
   function ytDlpUrl(id) {
     const exe = process.env.YORUSHIKA_YTDLP || 'yt-dlp';
-    const args = ['-f', 'bestaudio[ext=m4a]/bestaudio', '-g', '--no-playlist', '--no-warnings', `https://music.youtube.com/watch?v=${id}`];
+    const args = ['-f', 'bestaudio[ext=m4a]/bestaudio/best', '-g', '--no-playlist', '--no-warnings', '--js-runtimes', 'node', `https://music.youtube.com/watch?v=${id}`];
     if (cookie) { writeCookieFile(); args.unshift('--cookies', tmpCookieFile); }
     return new Promise((resolve, reject) => {
       execFile(exe, args, { timeout: 60000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
@@ -274,6 +301,8 @@ function registerYtMusic(root, entry) {
   async function resolveUrl(id, force) {
     const hit = urlCache.get(id);
     if (!force && hit && hit.expires > Date.now() && !badSources.has(hit.source)) return hit.url;
+    const failed = failedUntil.get(id);
+    if (failed && failed.until > Date.now()) throw Error(failed.msg);
     const c = await yt();
     const tried = [];
     const attempts = [
@@ -303,8 +332,10 @@ function registerYtMusic(root, entry) {
     if (!url) log(`${id} 全部失败：${tried.join('；')}`);
     if (!url) {
       const msg = 'YouTube 拒绝提供音频。' + (tried.some(t => t === '未安装 yt-dlp') ? '可以安装 yt-dlp 作为备援（PowerShell 执行 winget install yt-dlp）后重试。' : '') + '（' + tried.join('；') + '）';
+      failedUntil.set(id, { msg, until: Date.now() + 60000 });
       throw Error(msg);
     }
+    failedUntil.delete(id);
     urlCache.set(id, { url, source, expires: Date.now() + URL_TTL_MS });
     if (urlCache.size > 100) urlCache.delete(urlCache.keys().next().value);
     return url;
@@ -333,7 +364,7 @@ function registerYtMusic(root, entry) {
         if ((res.status === 403 || res.status === 410) && attempt === 0) {
           res.body?.cancel().catch(() => {});
           const bad = urlCache.get(id)?.source;
-          if (bad) { badSources.add(bad); log(`${id} ${bad} 播放中途被拒，改用其他方式`); }
+          if (bad) { badSources.add(bad); log(`${id} ${bad} 播放中途被拒，重新取得音訊（連續兩次才停用此方式）`); }
           urlCache.delete(id);
           continue;
         }
@@ -360,4 +391,19 @@ function registerYtMusic(root, entry) {
   return { stream };
 }
 
-module.exports = { registerYtMusic, mapItem, normalizeCookie, extractPlaylists };
+/** YouTube 上的英文/罗马字艺人名对应网易云常用名称。 */
+const ARTIST_ALIASES = { yorushika: 'ヨルシカ', 'n-buna': 'n-buna', suis: 'suis' };
+/** 清理 YouTube 曲名：去掉「 - 英文译名」、括号注记，方便到网易云比对。 */
+function cleanTitle(title) {
+  let t = String(title || '').replace(/[（(【\[][^）)】\]]*[）)】\]]/g, ' ').trim();
+  const parts = t.split(/\s+-\s+/);
+  if (parts.length > 1 && /[\u3040-\u30ff\u3400-\u9fff]/.test(parts[0])) t = parts[0];
+  return t.replace(/\s+/g, ' ').trim();
+}
+function artistCandidates(artist) {
+  const first = String(artist || '').split(/\s*[\/／、&,，×]\s*/u)[0].trim();
+  const alias = ARTIST_ALIASES[first.toLowerCase()];
+  return [...new Set([alias, first].filter(Boolean))];
+}
+
+module.exports = { cleanTitle, artistCandidates, registerYtMusic, mapItem, normalizeCookie, extractPlaylists };

@@ -50,8 +50,13 @@ export async function loadPlaybackLyrics(
 
   // 仍无歌词时按平台 ID 拉取在线歌词
   if (!hasTracks(lyrics)) {
+    const yt = /^ytmusic:(.+)$/.exec(target);
     const source = /^(netease|qq|kugou):(.+)$/.exec(target);
-    if (source) {
+    if (yt) {
+      const split = title.indexOf(' - ');
+      const remote = await window.ytmusic.lyrics(yt[1], split > 0 ? title.slice(split + 3) : title, split > 0 ? title.slice(0, split) : '').catch(() => null);
+      if (remote) lyrics = { ...remote, offset: lyricOffset(lyrics, remote) };
+    } else if (source) {
       const split = title.indexOf(' - ');
       const artist = split > 0 ? title.slice(0, split) : '';
       const song = split > 0 ? title.slice(split + 3) : title;

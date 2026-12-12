@@ -10,4 +10,5 @@ export interface YtMusicApi {
   tracks(id: string): Promise<PlatformTrack[]>;
   search(query: string): Promise<PlatformTrack[]>;
   playbackError(id: string): Promise<string>;
+  lyrics(id: string, title?: string, artist?: string): Promise<import('./collection.js').Lyrics>;
 }

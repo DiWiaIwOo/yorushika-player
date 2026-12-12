@@ -1,5 +1,6 @@
 // 我的主页中的 YouTube Music（非官方）面板：登录、歌单、搜索与播放。
 import type { PlatformTrack } from '../../shared/platform-accounts.js';
+import { rememberOnlineTracks } from './online-cover.js';
 import type { MediaRecord } from '../../shared/library.js';
 
 export const ytItem=(t:PlatformTrack):MediaRecord=>({id:`ytmusic:${t.id}`,name:`${t.artist} - ${t.title}`,kind:'audio',url:`local-media://ytmusic/${t.id}`,missing:false});
@@ -30,7 +31,7 @@ export function mountYtMusic(host:HTMLElement,play:(queue:MediaRecord[],index:nu
 
  const showTracks=(rows:PlatformTrack[])=>{
   tracks.replaceChildren();if(!rows.length){tracks.textContent='没有歌曲。';return;}
-  const queue=rows.map(ytItem);
+  const queue=rows.map(ytItem);rememberOnlineTracks(rows,'ytmusic');
   rows.forEach((row,i)=>{const b=document.createElement('button');b.type='button';b.className='source-row';b.textContent=`${row.title} · ${row.artist}`;b.onclick=()=>play(queue,i);tracks.append(b);});
  };
  const task=async(fn:()=>Promise<void>)=>{status.textContent='加载中…';try{await fn();status.textContent='';}catch(e){console.error('[ytmusic]',e);status.textContent=(e as Error).message;}};
