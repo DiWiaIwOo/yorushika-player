@@ -297,27 +297,32 @@ function registerYtMusic(root, entry) {
 
   /** 供 local-media://ytmusic/<videoId> 使用：转发 Range 请求到 googlevideo。 */
   async function stream(id, request) {
-    if (!validVideoId(id)) return new Response('Invalid id', { status: 400 });
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Accept-Ranges,Content-Range,Content-Length' };
+    const fail = (status, msg) => { errors.set(id, `YouTube Music：${msg}`); return new Response(msg, { status, headers: cors }); };
+    if (!validVideoId(id)) return fail(400, '无效的歌曲编号');
     const headers = {};
     const range = request.headers.get('range');
-    if (range && /^bytes=\d*-\d*$/.test(range)) headers.Range = range;
-    else headers.Range = 'bytes=0-'; // googlevideo 对无 Range 的大文件请求会限速
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let url;
-      try { url = await resolveUrl(id, attempt > 0); }
-      catch (error) { errors.set(id, `YouTube Music：${error.message}`); return new Response(`YouTube Music：${error.message}`, { status: 403 }); }
-      const res = await net.fetch(url, { method: request.method, headers, signal: request.signal });
-      if ((res.status === 403 || res.status === 410) && attempt === 0) { res.body?.cancel().catch(() => {}); continue; }
-      const out = new Headers();
-      for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) { const v = res.headers.get(h); if (v) out.set(h, v); }
-      if (!range && res.status === 206) {
-        // 客户端未请求范围时以 200 返回完整内容
-        out.delete('content-range');
-        return new Response(res.body, { status: 200, headers: out });
+    headers.Range = range && /^bytes=\d*-\d*$/.test(range) ? range : 'bytes=0-'; // googlevideo 对无 Range 的请求会限速
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let url;
+        try { url = await resolveUrl(id, attempt > 0); }
+        catch (error) { return fail(403, error.message); }
+        const res = await net.fetch(url, { method: request.method, headers, signal: request.signal });
+        if ((res.status === 403 || res.status === 410) && attempt === 0) { res.body?.cancel().catch(() => {}); continue; }
+        if (res.status >= 400) { res.body?.cancel().catch(() => {}); return fail(res.status, `音频服务器回应 ${res.status}`); }
+        errors.delete(id);
+        const out = new Headers(cors);
+        for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) { const v = res.headers.get(h); if (v) out.set(h, v); }
+        if (!out.has('accept-ranges')) out.set('accept-ranges', 'bytes');
+        if (!range && res.status === 206) { out.delete('content-range'); return new Response(res.body, { status: 200, headers: out }); }
+        return new Response(res.body, { status: res.status, headers: out });
       }
-      return new Response(res.body, { status: res.status, headers: out });
+      return fail(403, '音频链接已失效，重试后仍被拒绝');
+    } catch (error) {
+      if (request.signal?.aborted) return new Response(null, { status: 499, headers: cors });
+      return fail(502, `读取音频失败：${String(error?.message || error).slice(0, 160)}`);
     }
-    return new Response('Unavailable', { status: 403 });
   }
 
   return { stream };
