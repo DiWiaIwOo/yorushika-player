@@ -2,7 +2,7 @@ import { cropProfileAvatar } from './profile-avatar-crop.js';
 import { t } from '../localization/i18n.js';
 
 const AVATAR_KEY = 'desktop-custom-avatar';
-const FALLBACK_AVATAR = 'assets/elma.svg';
+const FALLBACK_AVATAR = 'assets/avatar.jpg';
 
 /** 广播头像更新，让顶栏与「我的主页」大头像同步刷新。 */
 function syncAllAvatars(src: string) {

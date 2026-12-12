@@ -34,7 +34,7 @@ export function mountProfileView(
   portraitBtn.setAttribute('aria-label', '点击更换头像');
   const portrait = document.createElement('img');
   portrait.className = 'profile-portrait';
-  portrait.src = localStorage.getItem('desktop-custom-avatar') || 'assets/elma.svg';
+  portrait.src = localStorage.getItem('desktop-custom-avatar') || 'assets/avatar.jpg';
   portrait.alt = '';
   portraitBtn.append(portrait);
   portraitBtn.onclick = () => pickProfileAvatar();
