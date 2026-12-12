@@ -8,6 +8,8 @@ const { execFile } = require('node:child_process');
 const { ipcMain, safeStorage, BrowserWindow, session, net } = require('electron');
 
 const URL_TTL_MS = 5 * 60 * 1000;
+/** 输出到启动播放器的 PowerShell 视窗，方便回报问题。 */
+const log = msg => console.log(`[ytmusic] ${msg}`);
 const validVideoId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id);
 const validPlaylistId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,80}$/.test(id);
 
@@ -272,20 +274,24 @@ function registerYtMusic(root, entry) {
       ...['IOS', 'TV', 'ANDROID_VR', 'WEB_EMBEDDED', 'MWEB'].map(client => [client, async () => (await c.getBasicInfo(id, { client })).chooseFormat({ type: 'audio', quality: 'best' })]),
     ];
     let url = '';
+    const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Error('逾时')), ms))]);
     for (const [name, get] of attempts) {
+      const started = Date.now();
       try {
-        const format = await get();
-        const candidate = await format.decipher(c.session.player);
-        if (await probe(candidate)) { url = candidate; break; }
+        const candidate = await limit((async () => (await get()).decipher(c.session.player))(), 20000);
+        if (await limit(probe(candidate), 15000)) { url = candidate; log(`${id} ${name} 成功 (${Date.now() - started}ms)`); break; }
         tried.push(`${name}: 403`);
       } catch (error) { tried.push(`${name}: ${String(error?.message || error).slice(0, 60)}`); }
+      log(`${id} ${tried[tried.length - 1]} (${Date.now() - started}ms)`);
     }
     if (!url) {
+      log(`${id} 改用 yt-dlp…`);
       try {
         const candidate = await ytDlpUrl(id);
         if (await probe(candidate)) url = candidate; else tried.push('yt-dlp: 403');
       } catch (error) { tried.push(error.message); }
     }
+    if (!url) log(`${id} 全部失败：${tried.join('；')}`);
     if (!url) {
       const msg = 'YouTube 拒绝提供音频。' + (tried.some(t => t === '未安装 yt-dlp') ? '可以安装 yt-dlp 作为备援（PowerShell 执行 winget install yt-dlp）后重试。' : '') + '（' + tried.join('；') + '）';
       throw Error(msg);
@@ -309,6 +315,7 @@ function registerYtMusic(root, entry) {
         try { url = await resolveUrl(id, attempt > 0); }
         catch (error) { return fail(403, error.message); }
         const res = await net.fetch(url, { method: request.method, headers, signal: request.signal });
+        log(`${id} 串流 ${headers.Range} → ${res.status} ${res.headers.get('content-type') || ''}`);
         if ((res.status === 403 || res.status === 410) && attempt === 0) { res.body?.cancel().catch(() => {}); continue; }
         if (res.status >= 400) { res.body?.cancel().catch(() => {}); return fail(res.status, `音频服务器回应 ${res.status}`); }
         errors.delete(id);
@@ -321,6 +328,7 @@ function registerYtMusic(root, entry) {
       return fail(403, '音频链接已失效，重试后仍被拒绝');
     } catch (error) {
       if (request.signal?.aborted) return new Response(null, { status: 499, headers: cors });
+      log(`${id} 串流错误：${error?.message || error}`);
       return fail(502, `读取音频失败：${String(error?.message || error).slice(0, 160)}`);
     }
   }
