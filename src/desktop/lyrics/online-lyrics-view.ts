@@ -38,7 +38,7 @@ export function onlineLyricsForm(api: CollectionApi, id: string, title: string, 
 
   const source = document.createElement('select');
   source.setAttribute('aria-label', t('歌词来源'));
-  source.innerHTML = translateMarkup('<option value="netease">网易云音乐</option><option value="qq">QQ 音乐</option><option value="lrclib">LRCLIB</option>');
+  source.innerHTML = translateMarkup('<option value="netease">网易云音乐</option><option value="lrclib">LRCLIB</option>');
 
   const button = document.createElement('button');
   button.className = 'primary';

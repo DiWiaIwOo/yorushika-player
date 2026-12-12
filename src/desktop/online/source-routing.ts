@@ -8,7 +8,8 @@ export interface SourceState {
   available: boolean;
 }
 
-export const DEFAULT_SOURCE_ORDER: SourceId[] = ['netease', 'qq', 'kugou', 'ytmusic'];
+// 网易云 / QQ / 酷狗已移除，只剩 YouTube Music
+export const DEFAULT_SOURCE_ORDER: SourceId[] = ['ytmusic'];
 export const SOURCE_PRIORITY_KEY = 'online-source-priority';
 
 /** 规范化用户保存的音源顺序：去重、过滤非法项，并补齐缺失平台。 */
@@ -16,7 +17,7 @@ export function normalizeSourceOrder(input: unknown): SourceId[] {
   const valid: SourceId[] = [];
   if (Array.isArray(input)) {
     for (const item of input) {
-      if ((item === 'netease' || item === 'qq' || item === 'kugou' || item === 'ytmusic') && !valid.includes(item)) {
+      if (item === 'ytmusic' && !valid.includes(item)) {
         valid.push(item);
       }
     }

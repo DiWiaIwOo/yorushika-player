@@ -26,7 +26,7 @@ export class OnlineSourcesView {
   }
 
   async mount(host: HTMLElement) {
-    host.innerHTML = localizedMarkup`<h1>在线链接</h1><p>收藏网易云／QQ 单曲或 B 站视频链接；单曲可直接为当前播放歌曲套用歌词，B 站视频在播放页观看。</p><form class="source-form online-source-form"><label>歌曲或视频链接<input name="url" required maxlength="2048" placeholder="完整链接或 BV 号"></label><label>收藏名称<input name="title" maxlength="200" placeholder="歌曲 / MV 名称（选填）"></label><button class="secondary">保存链接</button></form><p class="source-status" role="status"></p><div class="source-list"></div><div class="online-video"></div>`;
+    host.innerHTML = localizedMarkup`<h1>在线链接</h1><p>收藏 B 站视频链接，在播放页观看。</p><form class="source-form online-source-form"><label>歌曲或视频链接<input name="url" required maxlength="2048" placeholder="B 站链接或 BV 号"></label><label>收藏名称<input name="title" maxlength="200" placeholder="歌曲 / MV 名称（选填）"></label><button class="secondary">保存链接</button></form><p class="source-status" role="status"></p><div class="source-list"></div><div class="online-video"></div>`;
 
     const playNetease = (id: string, title: string) => {
       this.pause();

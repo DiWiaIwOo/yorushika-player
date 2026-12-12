@@ -46,10 +46,10 @@ test('头像左键直接进主页，右键和键盘菜单仍可管理头像，�
   assert.ok(x.created.some(node=>node.textContent==='更换头像'));
   button.events.keydown({key:'F10',shiftKey:true,preventDefault(){}});assert.equal(x.calls(),0);
 });
-test('主页挂载展示内容与音源顺序，不发起三平台状态或歌单网络请求',async()=>{
+test('主页只挂载头像与标题，不发起任何平台状态或歌单网络请求',async()=>{
   const x=environment(),host=new x.Element();
   x.load('shell/profile-view').mountProfileView(host,()=>{});
   await Promise.resolve();assert.equal(x.calls(),0);
   assert.ok(x.created.some(node=>node.textContent==='我的主页'));
-  assert.equal(x.created.filter(node=>node.textContent==='管理账号').length,3);
+  assert.equal(x.created.filter(node=>node.textContent==='管理账号').length,0);
 });

@@ -17,7 +17,7 @@ const TOUR_STEPS: ReadonlyArray<TourStep> = [
   {
     selector: '#search-toggle',
     title: '全局歌曲搜索',
-    body: '点击这枚夜鹿之眼，即可一键检索本地曲库与网易云、QQ 音乐、酷狗在线歌曲。',
+    body: '点击这枚夜鹿之眼，即可一键检索本地曲库与 YouTube Music 歌曲。',
     placement: 'bottom',
   },
   {
@@ -46,8 +46,8 @@ const TOUR_STEPS: ReadonlyArray<TourStep> = [
   },
   {
     selector: '#navigation button[data-route="online"]',
-    title: '在线音源与多平台账号',
-    body: '登录网易云、QQ 音乐、酷狗或 B 站账号并调整优先级；本地文件可在上方的「导入与整理」中统一管理。',
+    title: '在线链接',
+    body: '登录 B 站账号、收藏视频链接；YouTube Music 在「我的主页」登录。本地文件可在上方的「导入与整理」中统一管理。',
     placement: 'right',
   },
   {
@@ -63,9 +63,9 @@ const TOUR_STEPS: ReadonlyArray<TourStep> = [
     placement: 'right',
   },
   {
-    selector: '#listen-together-toggle',
-    title: '一起听与精简小窗',
-    body: '可创建或加入房间与好友实时同步切歌；右侧「精简」按钮可切换为轻量悬浮播放窗。',
+    selector: '#mini-mode',
+    title: '精简小窗',
+    body: '点「精简」按钮可切换为轻量悬浮播放窗。',
     placement: 'bottom',
   },
   {

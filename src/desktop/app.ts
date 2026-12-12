@@ -6,7 +6,6 @@ import {VolumePreferences} from './playback/volume-preferences.js';
 import {bookmarkMedia,resolveBookmarkMedia} from './lyrics/bookmark-playback.js';
 import {displayedCardCover} from './lyrics/card-cover.js';
 import {mountListeningMode} from './playback/listening-mode.js';
-import {mountListenTogether} from './online/listen-together-controller.js';
 import {openLyricCardModal} from './lyrics/lyric-card-modal.js';
 import {parseArtistAndTitle,extractNeteaseSongId} from './online/listen-together-sync.js';
 import {mountProfileView} from './shell/profile-view.js';
@@ -378,8 +377,8 @@ async function showMvChoices(){
   try{
    const onlineUrl=await resolveOnlineWindowMv(audio);
    if(!onlineUrl){
-    if(triggerBtn){triggerBtn.disabled=false;triggerBtn.textContent='网易云暂无对应在线 MV';}
-    else line('本地与网易云均未找到这首歌的 MV。');
+    if(triggerBtn){triggerBtn.disabled=false;triggerBtn.textContent='暂无对应在线 MV';}
+    else line('本地没有找到这首歌的 MV。');
     return;
    }
    const mvId=onlineUrl.replace(/^local-media:\/\/netease-mv\//,'');
@@ -412,12 +411,6 @@ async function showMvChoices(){
  }else{
   const p=document.createElement('p');p.textContent=t('未在本地找到同名 MV，可选择下方在线 MV 或手动关联本地视频。');mvPanel.append(p);
  }
- // 在线 MV 作为次级兜底选项排在本地 MV 之后
- const onlineBtn=document.createElement('button');
- onlineBtn.className='quiet';
- onlineBtn.textContent=t('播放在线 MV（网易云兜底）');
- onlineBtn.onclick=()=>void playOnlineFallback(onlineBtn);
- mvPanel.append(onlineBtn);
  const candidateIds=new Set(localCandidates.map(v=>v.id));
  const others=videos.filter(v=>!candidateIds.has(v.id));
  if(others.length){
@@ -455,14 +448,6 @@ const unifiedSearch=mountUnifiedSearch({
  onNotify:notify,
 });
 openTopSearch=q=>unifiedSearch.open(q);
-mountListenTogether({
- toggleButton:element<HTMLButtonElement>('listen-together-toggle'),
- player,
- getRecords:()=>records,
- collection:window.collection,
- onOpenProfile:()=>open('profile'),
- onNotify:notify,
-});
 installStoryUnlockTracker(player,()=>open('story'));
 mountProfileMenu(()=>open('profile'));
 element('settings').innerHTML=icon('settings');element('settings').setAttribute('aria-label',t('设置'));

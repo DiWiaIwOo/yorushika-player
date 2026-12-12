@@ -65,7 +65,9 @@ contextBridge.exposeInMainWorld('homeGallery',{get:()=>ipcRenderer.invoke('home-
 
 contextBridge.exposeInMainWorld('storySources',{open:(url:string)=>ipcRenderer.invoke('story:source',url),details:()=>ipcRenderer.invoke('story:details')});
 import type {NeteaseApi} from '../shared/netease';
-const netease:NeteaseApi={hasSession:()=>ipcRenderer.invoke('netease:has-session'),songMv:id=>ipcRenderer.invoke('netease:song-mv',id),lyrics:id=>ipcRenderer.invoke('netease:lyrics',id),status:()=>ipcRenderer.invoke('netease:status'),qr:()=>ipcRenderer.invoke('netease:qr'),poll:()=>ipcRenderer.invoke('netease:poll'),loginWeb:()=>ipcRenderer.invoke('netease:login-web'),sendCaptcha:phone=>ipcRenderer.invoke('netease:send-captcha',phone),loginCaptcha:(phone,captcha)=>ipcRenderer.invoke('netease:login-captcha',phone,captcha),playbackError:id=>ipcRenderer.invoke('netease:playback-error',id),logout:()=>ipcRenderer.invoke('netease:logout'),playlists:force=>ipcRenderer.invoke('netease:playlists',force),tracks:id=>ipcRenderer.invoke('netease:tracks',id)};
+// 网易云 / QQ / 酷狗帐号与播放已移除：保留空实作让剩余程式码一律视为「未登入」
+const removed=()=>Promise.reject(new Error('此音乐平台已移除'));
+const netease:NeteaseApi={hasSession:async()=>false,songMv:async()=>null,lyrics:removed,status:async()=>({loggedIn:false}),qr:removed,poll:removed,loginWeb:async()=>null,sendCaptcha:removed,loginCaptcha:removed,playbackError:async()=>'网易云音乐已移除',logout:async()=>{},playlists:async()=>[],tracks:async()=>[]};
 contextBridge.exposeInMainWorld('netease',netease);
 
 import type {PlatformAccountsApi} from '../shared/platform-accounts';
@@ -73,37 +75,22 @@ import type {PlatformAccountsApi} from '../shared/platform-accounts';
 const ytStatus=async()=>{const s=await ipcRenderer.invoke('ytmusic:status');return {loggedIn:!!s.loggedIn,hasSession:!!s.loggedIn,member:'unknown' as const,...(s.name?{name:s.name}:{}),...(s.statusError?{statusError:s.statusError}:{})};};
 const ytLogin=async()=>{throw Error('请在「我的主页」最下方的 YouTube Music 区块用 Cookie 登录');};
 const platformAccounts:PlatformAccountsApi={
- hasSession:p=>p==='ytmusic'?ytStatus().then(s=>s.loggedIn):ipcRenderer.invoke('platform:has-session',p),
- search:(p,query)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:search',query):ipcRenderer.invoke('platform:search',p,query),
- lyrics:(p,id,title,artist)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:lyrics',id,title,artist):ipcRenderer.invoke('platform:lyrics',p,id,title,artist),
- playbackError:(p,id)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:playback-error',id):ipcRenderer.invoke('platform:playback-error',p,id),
- qr:p=>p==='ytmusic'?ytLogin():ipcRenderer.invoke('platform:qr',p),
- poll:p=>p==='ytmusic'?ytLogin():ipcRenderer.invoke('platform:poll',p),
- status:(p,force)=>p==='ytmusic'?ytStatus():ipcRenderer.invoke('platform:status',p,force),
- playlists:(p,force)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:playlists'):ipcRenderer.invoke('platform:playlists',p,force),
- tracks:(p,id)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:tracks',id):ipcRenderer.invoke('platform:tracks',p,id),
- logout:p=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:logout'):ipcRenderer.invoke('platform:logout',p)};
+ hasSession:p=>p==='ytmusic'?ytStatus().then(s=>s.loggedIn):Promise.resolve(false),
+ search:(p,query)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:search',query):Promise.resolve([]),
+ lyrics:(p,id,title,artist)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:lyrics',id,title,artist):removed(),
+ playbackError:(p,id)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:playback-error',id):Promise.resolve('此音乐平台已移除'),
+ qr:p=>p==='ytmusic'?ytLogin():removed(),
+ poll:p=>p==='ytmusic'?ytLogin():removed(),
+ status:p=>p==='ytmusic'?ytStatus():Promise.resolve({loggedIn:false}),
+ playlists:p=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:playlists'):Promise.resolve([]),
+ tracks:(p,id)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:tracks',id):Promise.resolve([]),
+ logout:p=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:logout'):Promise.resolve()};
 contextBridge.exposeInMainWorld('platformAccounts',platformAccounts);
 import type {YtMusicApi} from '../shared/ytmusic';
 const ytmusic:YtMusicApi={status:()=>ipcRenderer.invoke('ytmusic:status'),login:()=>ipcRenderer.invoke('ytmusic:login'),loginCookie:c=>ipcRenderer.invoke('ytmusic:login-cookie',c),logout:()=>ipcRenderer.invoke('ytmusic:logout'),playlists:()=>ipcRenderer.invoke('ytmusic:playlists'),tracks:id=>ipcRenderer.invoke('ytmusic:tracks',id),search:q=>ipcRenderer.invoke('ytmusic:search',q),playbackError:id=>ipcRenderer.invoke('ytmusic:playback-error',id),lyrics:(id,title,artist)=>ipcRenderer.invoke('ytmusic:lyrics',id,title,artist)};
 contextBridge.exposeInMainWorld('ytmusic',ytmusic);
 
-import type {ListenTogetherApi} from '../shared/listen-together';
-const listenTogether:ListenTogetherApi={
- createRoom:options=>ipcRenderer.invoke('listen-together:create',options),
- checkStatus:()=>ipcRenderer.invoke('listen-together:status'),
- attachCurrentRoom:()=>ipcRenderer.invoke('listen-together:attach'),
- reportCommand:command=>ipcRenderer.invoke('listen-together:command',command),
- syncPlaylist:ids=>ipcRenderer.invoke('listen-together:playlist',ids),
- joinRoom:(invite,name)=>ipcRenderer.invoke('listen-together:join',invite,name),
- leaveRoom:()=>ipcRenderer.invoke('listen-together:leave'),getState:()=>ipcRenderer.invoke('listen-together:state'),
- samplePlayback:value=>ipcRenderer.invoke('listen-together:sample',value),
- syncPlayback:state=>ipcRenderer.invoke('listen-together:sync',state),setReady:(revision,ready)=>ipcRenderer.invoke('listen-together:ready',revision,ready),
- sendReaction:(kind,seed)=>ipcRenderer.invoke('listen-together:reaction',kind,seed),
- getSyncAdvice:(position,ready)=>ipcRenderer.invoke('listen-together:advice',position,ready),
- onRoomEvent:callback=>{const listener=(_event:unknown,value:Parameters<typeof callback>[0])=>callback(value);ipcRenderer.on('listen-together:event',listener);return()=>ipcRenderer.removeListener('listen-together:event',listener);}
-};
-contextBridge.exposeInMainWorld('listenTogether',listenTogether);
+
 
 import type { ProjectLinksApi, LyricCardAssetsApi } from '../shared/sharing';
 const projectLinks: ProjectLinksApi = {

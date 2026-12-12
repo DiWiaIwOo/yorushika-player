@@ -141,18 +141,12 @@ app.whenReady().then(() => {
   bilibiliVideo=require('./online/bilibili-video.cjs').registerBilibiliVideo(entryUrl,sourceStore);
   registerLibraryIpc(new LibraryService(store), entryUrl);
   const subtitleOverlay=require('./subtitles/subtitle-overlay.cjs').registerSubtitleOverlay(dataRoot,entryUrl,store);
-  const platformAccounts=require('./online/platform-accounts.cjs').registerAccounts(dataRoot,entryUrl);
-  const netease=require('./online/netease-account.cjs').createNetease(dataRoot,entryUrl);
   const ytmusic=require('./online/ytmusic.cjs').registerYtMusic(dataRoot,entryUrl);
-  require('./listen-together/ipc.cjs').registerListenTogether(entryUrl, netease.togetherAccount);
   protocol.handle('local-media', async request => {
     const url = new URL(request.url);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
     try {
       if(url.host==='ytmusic')return await ytmusic.stream(url.pathname.slice(1),request);
-      if(url.host==='qq'||url.host==='kugou')return await platformAccounts.stream(url.host,url.pathname.slice(1),request);
-      if(url.host==='netease-mv' && /^\/\d{1,20}$/.test(url.pathname))return await netease.mvStream(url.pathname.slice(1),request);
-      if(url.host==='netease' && /^\/\d{1,20}$/.test(url.pathname))return await netease.stream(url.pathname.slice(1),request);
       if(url.host==='subtitle')return await mediaResponse(subtitleOverlay.filePath(url.pathname.slice(1)),request);
       if (url.host !== 'library' || !/^\/[0-9a-f-]{36}$/.test(url.pathname)) return new Response('Invalid media ID', { status: 400 });
       const media = store.get(url.pathname.slice(1));
