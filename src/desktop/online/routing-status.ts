@@ -1,6 +1,6 @@
 import type {PlatformAccountStatus} from '../../shared/platform-accounts.js';
 import type {SourceId} from './source-routing.js';
-export const sourceNames:Record<SourceId,string>={qq:'QQ 音乐',netease:'网易云音乐',kugou:'酷狗音乐'};
+export const sourceNames:Record<SourceId,string>={qq:'QQ 音乐',netease:'网易云音乐',kugou:'酷狗音乐',ytmusic:'YouTube Music'};
 /** 状态网络异常不等于退出账号；仅主进程确认仍有会话时允许尝试，实际音频权限仍由取流校验。 */
 export function canTryPlatform(status:PlatformAccountStatus):boolean{
  return status.loggedIn===true||(status.hasSession===true&&!!status.statusError);

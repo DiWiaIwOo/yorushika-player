@@ -17,7 +17,7 @@ export function bookmarkOnlineMedia(raw:string,name:string):MediaRecord|null {
  if(!match)return null;
  const [,platform,id]=match;
  // 与主进程取流接口保持相同字符集；不支持的旧编号交给元数据找回，不能绕过校验。
- const valid=platform==='qq'?/^[A-Za-z0-9]{1,80}$/.test(id):platform==='kugou'?/^[a-f0-9]{32}$/i.test(id):/^\d{1,20}$/.test(id);
+ const valid=platform==='qq'?/^[A-Za-z0-9]{1,80}$/.test(id):platform==='kugou'?/^[a-f0-9]{32}$/i.test(id):platform==='ytmusic'?/^[A-Za-z0-9_-]{11}$/.test(id):/^\d{1,20}$/.test(id);
  return valid?{id:`${platform}:${id}`,name,kind:platform==='netease-mv'?'mv':'audio',url:`local-media://${platform}/${id}`,missing:false}:null;
 }
 
@@ -45,7 +45,7 @@ export interface BookmarkRecovery {
 export async function resolveBookmarkMedia(item:Bookmark,records:MediaRecord[],deps:BookmarkRecovery):Promise<MediaRecord|null>{
  const direct=bookmarkMedia(item,records);
  // 已明确保存的平台ID先交给真实音源接口，登录探测失败不等于无法播放。
- const platform=direct?.id.match(/^(netease|qq|kugou):/)?.[1];
+ const platform=direct?.id.match(/^(netease|qq|kugou|ytmusic):/)?.[1];
  // 用户偏好只用于可按身份重找的历史在线音频；本地文件/明确MV不擅自替换。
  const preferred=deps.preferOrder&&platform?deps.order.slice(0,deps.order.indexOf(platform as SourceId)):[];
  if(direct&&(!preferred.length||!trackIdentity(item.title)))return direct;

@@ -16,6 +16,7 @@ const NAMES: Record<SourceId, string> = {
   netease: '网易云音乐',
   qq: 'QQ 音乐',
   kugou: '酷狗音乐',
+  ytmusic: 'YouTube Music',
 };
 
 /** 挂载「我的主页」：聚合多平台歌单、歌单曲目、按需账号管理以及可自定义顺序的音源优先级面板。 */
@@ -194,6 +195,7 @@ export function mountProfileView(
       window.netease.status(),
       window.platformAccounts.status('qq'),
       window.platformAccounts.status('kugou'),
+      window.platformAccounts.status('ytmusic'),
     ]);
     if (!host.isConnected || ticket !== routingGeneration) return;
 
@@ -215,6 +217,7 @@ export function mountProfileView(
       ['netease', toState('netease', settled[0])],
       ['qq', toState('qq', settled[1])],
       ['kugou', toState('kugou', settled[2])],
+      ['ytmusic', toState('ytmusic', settled[3])],
     ]);
     renderRouting();
   };

@@ -31,7 +31,7 @@ export async function recoverSource(item:MediaRecord,deps:RecoverySources,exclud
   return media;
  };
  const audio=(platform:SourceId,track:NeteaseTrack):MediaRecord|null=>{
-  const valid=platform==='netease'?/^\d{1,20}$/.test(track.id):platform==='qq'?/^[a-z0-9]{1,80}$/i.test(track.id):/^[a-f0-9]{32}$/i.test(track.id);
+  const valid=platform==='netease'?/^\d{1,20}$/.test(track.id):platform==='qq'?/^[a-z0-9]{1,80}$/i.test(track.id):platform==='ytmusic'?/^[A-Za-z0-9_-]{11}$/.test(track.id):/^[a-f0-9]{32}$/i.test(track.id);
   const id=platform+':'+track.id;if(!valid||excluded.has(id))return null;
   return {id,name:`${track.artist} - ${track.title}`,kind:'audio',url:`local-media://${platform}/${track.id}`,missing:false};
  };

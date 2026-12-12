@@ -9,6 +9,7 @@ const SOURCE_NAMES: Record<SourceId, string> = {
   netease: '网易云',
   qq: 'QQ 音乐',
   kugou: '酷狗',
+  ytmusic: 'YouTube Music',
 };
 
 export interface UnifiedOnlineTrack {

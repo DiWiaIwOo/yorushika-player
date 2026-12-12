@@ -4,7 +4,7 @@ import type { NeteaseTrack } from '../../shared/netease.js';
 import { loadSourceOrder, type SourceId } from './source-routing.js';
 import {recoveryTrackCandidates} from './track-identity.js';
 
-const names: Record<SourceId, string> = { netease: '网易云音乐', qq: 'QQ 音乐', kugou: '酷狗音乐' };
+const names: Record<SourceId, string> = { netease: '网易云音乐', qq: 'QQ 音乐', kugou: '酷狗音乐', ytmusic: 'YouTube Music' };
 const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
 const artistKey = (value: string) => (['yorushika', '夜鹿', 'ヨルシカ'].includes(normalize(value)) ? 'ヨルシカ' : normalize(value));
 const isLiveText = (value?: string) => Boolean(value && /\blive\b|ライブ|现场|現場/i.test(value));
@@ -96,7 +96,7 @@ export class OnlinePlaybackFallback {
 
   handleFailure(detail: string): boolean {
     const item = this.player.current;
-    const match = item?.id.match(/^(netease|qq|kugou):(.+)$/);
+    const match = item?.id.match(/^(netease|qq|kugou|ytmusic):(.+)$/);
     if (!item || !match) return false;
     if (this.running) return true;
     if (!this.state) {
@@ -164,7 +164,9 @@ export class OnlinePlaybackFallback {
           ? /^\d{1,20}$/.test(track.id)
           : platform === 'qq'
             ? /^[A-Za-z0-9]{1,80}$/.test(track.id)
-            : /^[a-f0-9]{32}$/i.test(track.id);
+            : platform === 'ytmusic'
+              ? /^[A-Za-z0-9_-]{11}$/.test(track.id)
+              : /^[a-f0-9]{32}$/i.test(track.id);
       if (!valid) continue;
 
       const previousId = state.currentId;

@@ -1,7 +1,7 @@
 // 多平台在线账号与歌单接口的共享类型定义（供主进程 preload 与渲染进程共同引用）
 import type { Lyrics } from './collection.js';
 
-export type PlatformId = 'qq' | 'kugou';
+export type PlatformId = 'qq' | 'kugou' | 'ytmusic';
 
 /** 会员状态采用保守三态：无法确认时一律使用 unknown，避免误判。 */
 export type MemberStatus = 'yes' | 'no' | 'unknown';

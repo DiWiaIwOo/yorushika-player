@@ -69,7 +69,20 @@ const netease:NeteaseApi={hasSession:()=>ipcRenderer.invoke('netease:has-session
 contextBridge.exposeInMainWorld('netease',netease);
 
 import type {PlatformAccountsApi} from '../shared/platform-accounts';
-const platformAccounts:PlatformAccountsApi={hasSession:p=>ipcRenderer.invoke('platform:has-session',p),search:(p,query)=>ipcRenderer.invoke('platform:search',p,query),lyrics:(p,id,title,artist)=>ipcRenderer.invoke('platform:lyrics',p,id,title,artist),playbackError:(p,id)=>ipcRenderer.invoke('platform:playback-error',p,id),qr:p=>ipcRenderer.invoke('platform:qr',p),poll:p=>ipcRenderer.invoke('platform:poll',p),status:(p,force)=>ipcRenderer.invoke('platform:status',p,force),playlists:(p,force)=>ipcRenderer.invoke('platform:playlists',p,force),tracks:(p,id)=>ipcRenderer.invoke('platform:tracks',p,id),logout:p=>ipcRenderer.invoke('platform:logout',p)};
+// YouTube Music 走自己的 IPC；在这里转接，让音源顺位、线上收听等既有流程直接支持它
+const ytStatus=async()=>{const s=await ipcRenderer.invoke('ytmusic:status');return {loggedIn:!!s.loggedIn,hasSession:!!s.loggedIn,member:'unknown' as const,...(s.name?{name:s.name}:{}),...(s.statusError?{statusError:s.statusError}:{})};};
+const ytLogin=async()=>{throw Error('请在「我的主页」最下方的 YouTube Music 区块用 Cookie 登录');};
+const platformAccounts:PlatformAccountsApi={
+ hasSession:p=>p==='ytmusic'?ytStatus().then(s=>s.loggedIn):ipcRenderer.invoke('platform:has-session',p),
+ search:(p,query)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:search',query):ipcRenderer.invoke('platform:search',p,query),
+ lyrics:(p,id,title,artist)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:lyrics',id,title,artist):ipcRenderer.invoke('platform:lyrics',p,id,title,artist),
+ playbackError:(p,id)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:playback-error',id):ipcRenderer.invoke('platform:playback-error',p,id),
+ qr:p=>p==='ytmusic'?ytLogin():ipcRenderer.invoke('platform:qr',p),
+ poll:p=>p==='ytmusic'?ytLogin():ipcRenderer.invoke('platform:poll',p),
+ status:(p,force)=>p==='ytmusic'?ytStatus():ipcRenderer.invoke('platform:status',p,force),
+ playlists:(p,force)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:playlists'):ipcRenderer.invoke('platform:playlists',p,force),
+ tracks:(p,id)=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:tracks',id):ipcRenderer.invoke('platform:tracks',p,id),
+ logout:p=>p==='ytmusic'?ipcRenderer.invoke('ytmusic:logout'):ipcRenderer.invoke('platform:logout',p)};
 contextBridge.exposeInMainWorld('platformAccounts',platformAccounts);
 import type {YtMusicApi} from '../shared/ytmusic';
 const ytmusic:YtMusicApi={status:()=>ipcRenderer.invoke('ytmusic:status'),login:()=>ipcRenderer.invoke('ytmusic:login'),loginCookie:c=>ipcRenderer.invoke('ytmusic:login-cookie',c),logout:()=>ipcRenderer.invoke('ytmusic:logout'),playlists:()=>ipcRenderer.invoke('ytmusic:playlists'),tracks:id=>ipcRenderer.invoke('ytmusic:tracks',id),search:q=>ipcRenderer.invoke('ytmusic:search',q),playbackError:id=>ipcRenderer.invoke('ytmusic:playback-error',id),lyrics:(id,title,artist)=>ipcRenderer.invoke('ytmusic:lyrics',id,title,artist)};

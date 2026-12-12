@@ -126,7 +126,7 @@ const lyricsDisplay=new LyricsDisplay(window.collection,time=>{if(Number.isFinit
 });
 const playlistsView=new PlaylistsView(window.collection,notify,(item,queue)=>{void player.play(item,queue)});
 const playOnlineTracks=(tracks:import('../shared/netease.js').NeteaseTrack[],index:number)=>{rememberOnlineTracks(tracks);const queue=tracks.filter(track=>/^\d{1,20}$/.test(track.id)).map(track=>({id:'netease:'+track.id,name:track.artist+' - '+track.title,kind:'audio' as const,url:'local-media://netease/'+track.id,missing:false}));const target=tracks[index];const item=queue.find(row=>row.id==='netease:'+target?.id);if(item){void window.netease.lyrics(item.id.slice(8)).catch(()=>{});void player.play(item,queue);}};
-const playOnlineByPlatform=(platform:SourceId,tracks:import('../shared/netease.js').NeteaseTrack[],index:number)=>{if(platform==='netease'){playOnlineTracks(tracks,index);return;}rememberOnlineTracks(tracks,platform);const valid=(id:string)=>platform==='qq'?/^[A-Za-z0-9]{1,80}$/.test(id):/^[a-f0-9]{32}$/i.test(id);const target=tracks[index];const queue=tracks.filter(track=>valid(track.id)).map(track=>({id:`${platform}:${track.id}`,name:`${track.artist} - ${track.title}`,kind:'audio' as const,url:`local-media://${platform}/${track.id}`,missing:false}));const item=queue.find(row=>row.id===`${platform}:${target?.id}`);if(item){void window.platformAccounts.lyrics(platform,target.id,target.title,target.artist).catch(()=>{});void player.play(item,queue);}else notify(`${platform==='qq'?'QQ 音乐':'酷狗音乐'}这首歌曲缺少有效编号，无法直连播放。`);};
+const playOnlineByPlatform=(platform:SourceId,tracks:import('../shared/netease.js').NeteaseTrack[],index:number)=>{if(platform==='netease'){playOnlineTracks(tracks,index);return;}rememberOnlineTracks(tracks,platform);const valid=(id:string)=>platform==='qq'?/^[A-Za-z0-9]{1,80}$/.test(id):platform==='ytmusic'?/^[A-Za-z0-9_-]{11}$/.test(id):/^[a-f0-9]{32}$/i.test(id);const target=tracks[index];const queue=tracks.filter(track=>valid(track.id)).map(track=>({id:`${platform}:${track.id}`,name:`${track.artist} - ${track.title}`,kind:'audio' as const,url:`local-media://${platform}/${track.id}`,missing:false}));const item=queue.find(row=>row.id===`${platform}:${target?.id}`);if(item){void window.platformAccounts.lyrics(platform,target.id,target.title,target.artist).catch(()=>{});void player.play(item,queue);}else notify(`${platform==='qq'?'QQ 音乐':platform==='ytmusic'?'YouTube Music':'酷狗音乐'}这首歌曲缺少有效编号，无法直连播放。`);};
 let openTopSearch=(initialQuery?:string)=>{void initialQuery;};
 const sourcesView=new OnlineSourcesView(window.sources,notify,()=>{player.audio.pause();player.video.pause();},()=>player.current?.id,window.collection,playOnlineTracks,q=>openTopSearch(q),source=>{officialSource=source;open('now');},(platform,id,title)=>{officialSource=null;void player.play({id:platform+':'+id,name:title,kind:'audio',url:`local-media://${platform}/${id}`,missing:false},[]);open('now');});
 async function playCatalogOnline(title:string,artist:string,albumHint?:string){
@@ -155,10 +155,10 @@ async function playBookmark(item:Bookmark){
  if(generation!==bookmarkGeneration)return;
  if(!media){notify('书签音源暂不可用。请登录音乐账号后重试，或在搜索栏选择对应歌曲；本地文件也可重新关联。');return;}
  // 新 MV 书签携带原音频 ID；旧 MV 直接播视频，不得把 MV 编号送到歌曲接口。
- const online=/^(netease|qq|kugou):(.+)$/.exec(media.id);
+ const online=/^(netease|qq|kugou|ytmusic):(.+)$/.exec(media.id);
  if(online){
   if(online[1]==='netease')void window.netease.lyrics(online[2]).catch(()=>{});
-  else void window.platformAccounts.lyrics(online[1] as 'qq'|'kugou',online[2]).catch(()=>{});
+  else void window.platformAccounts.lyrics(online[1] as 'qq'|'kugou'|'ytmusic',online[2]).catch(()=>{});
  }
  mvOrigin=null;mvOriginQueue=[];
  if(media.kind==='mv'&&item.audioId){
@@ -530,7 +530,7 @@ player.addEventListener('failure',event=>{if(recovering||!player.current)return;
  if(player.current.id.startsWith('ytmusic:')){notify(String((event as CustomEvent).detail??'YouTube Music 播放失败'));return;}
  recovering=true;
  const ticket=recoveryTicket,item=player.current;attemptedSources.add(item.id);
- const failedPlatform=/^(netease|qq|kugou)(?:-mv)?:/.exec(item.id)?.[1] as SourceId|undefined;
+ const failedPlatform=/^(netease|qq|kugou|ytmusic)(?:-mv)?:/.exec(item.id)?.[1] as SourceId|undefined;
  if(failedPlatform){lastPlaybackFailure=`${sourceNames[failedPlatform]}${routingReason(new Error(String((event as CustomEvent).detail??'')))}`;notify(lastPlaybackFailure+'，正在按音源顺位尝试其他完整音源。');}
  const position=Math.max(player.startPosition,Number.isFinite(player.media.currentTime)?player.media.currentTime:0);
  void recoverSource(item,recoverySources,attemptedSources).then(result=>{

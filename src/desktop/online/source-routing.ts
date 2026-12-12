@@ -1,5 +1,5 @@
 /** 按真实账号与可用状态排序音源，绝不把未知会员当作已确认会员，并支持用户自定义偏好顺序。 */
-export type SourceId = 'netease' | 'qq' | 'kugou';
+export type SourceId = 'netease' | 'qq' | 'kugou' | 'ytmusic';
 export type Availability = 'yes' | 'no' | 'unknown';
 export interface SourceState {
   id: SourceId;
@@ -8,7 +8,7 @@ export interface SourceState {
   available: boolean;
 }
 
-export const DEFAULT_SOURCE_ORDER: SourceId[] = ['netease', 'qq', 'kugou'];
+export const DEFAULT_SOURCE_ORDER: SourceId[] = ['netease', 'qq', 'kugou', 'ytmusic'];
 export const SOURCE_PRIORITY_KEY = 'online-source-priority';
 
 /** 规范化用户保存的音源顺序：去重、过滤非法项，并补齐缺失平台。 */
@@ -16,7 +16,7 @@ export function normalizeSourceOrder(input: unknown): SourceId[] {
   const valid: SourceId[] = [];
   if (Array.isArray(input)) {
     for (const item of input) {
-      if ((item === 'netease' || item === 'qq' || item === 'kugou') && !valid.includes(item)) {
+      if ((item === 'netease' || item === 'qq' || item === 'kugou' || item === 'ytmusic') && !valid.includes(item)) {
         valid.push(item);
       }
     }

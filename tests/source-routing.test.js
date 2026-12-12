@@ -47,10 +47,10 @@ test('已连接非会员与未知会员均优先于未连接，同档位遵循�
 });
 
 test('用户手动切换优先级顺序、规范化与严格遵循顺位', () => {
-  assert.deepEqual(Array.from(normalizeSourceOrder(['kugou', 'bad', 'kugou'])), ['kugou', 'netease', 'qq']);
-  assert.deepEqual(Array.from(moveSourceOrder(['netease', 'qq', 'kugou'], 'qq', -1)), ['qq', 'netease', 'kugou']);
-  assert.deepEqual(Array.from(moveSourceOrder(['netease', 'qq', 'kugou'], 'netease', -1)), ['netease', 'qq', 'kugou']);
-  assert.deepEqual(Array.from(moveSourceOrder(['netease', 'qq', 'kugou'], 'kugou', 1)), ['netease', 'qq', 'kugou']);
+  assert.deepEqual(Array.from(normalizeSourceOrder(['kugou', 'bad', 'kugou'])), ['kugou', 'netease', 'qq', 'ytmusic']);
+  assert.deepEqual(Array.from(moveSourceOrder(['netease', 'qq', 'kugou'], 'qq', -1)), ['qq', 'netease', 'kugou', 'ytmusic']);
+  assert.deepEqual(Array.from(moveSourceOrder(['netease', 'qq', 'kugou'], 'netease', -1)), ['netease', 'qq', 'kugou', 'ytmusic']);
+  assert.deepEqual(Array.from(moveSourceOrder(['netease', 'qq', 'kugou'], 'kugou', 1)), ['netease', 'qq', 'ytmusic', 'kugou']);
 
   const states = [
     { id: 'netease', connected: true, member: 'yes', available: true },
