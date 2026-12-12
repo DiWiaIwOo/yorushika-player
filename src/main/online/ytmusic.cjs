@@ -74,7 +74,13 @@ function registerYtMusic(root, entry) {
     client = await Innertube.create({
       retrieve_player: true,
       ...(cookie ? { cookie } : {}),
-      fetch: (input, init) => net.fetch(input instanceof Request ? input.url : String(input), init instanceof Request ? undefined : init),
+      // youtubei.js 常传入 Request 对象（POST + body）；拆成 url 与完整选项交给 Electron net.fetch，避免丢失请求方式
+      fetch: async (input, init) => {
+        if (!(input instanceof Request)) return net.fetch(input instanceof URL ? input.href : String(input), init);
+        const method = (init?.method ?? input.method).toUpperCase();
+        const body = init?.body ?? (method === 'GET' || method === 'HEAD' ? undefined : await input.arrayBuffer());
+        return net.fetch(input.url, { ...init, method, headers: init?.headers ?? input.headers, body });
+      },
     });
     clientKey = cookie;
     urlCache.clear();
