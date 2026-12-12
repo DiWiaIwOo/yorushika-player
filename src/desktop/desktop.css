@@ -48,3 +48,10 @@ html[data-playback-transition=close]::view-transition-new(playback-content){anim
 @font-face{font-family:Zhuque;src:url('../../font-candidates/Zhuque/ZhuqueFangsong-Regular.ttf')}
 body[data-font=genwan] main{font-family:GenWan,GenRyu,Source,SourceJP,serif}
 body[data-font=zhuque] main{font-family:Zhuque,GenRyu,Source,SourceJP,serif}
+
+/* YouTube Music Cookie 登录：说明、输入框、按钮纵向排列 */
+.ytmusic-cookie{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.ytmusic-cookie[hidden]{display:none}
+.ytmusic-cookie ol{margin:0;padding-left:1.4em;line-height:1.7}
+.ytmusic-cookie textarea{width:100%;min-height:72px;box-sizing:border-box;font:inherit}
+.ytmusic-cookie button{align-self:flex-start}
