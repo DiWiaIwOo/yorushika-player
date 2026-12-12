@@ -159,9 +159,11 @@ function registerYtMusic(root, entry) {
     auth(e);
     if (typeof query !== 'string' || !query.trim() || query.length > 200) return [];
     return call(async c => {
-      const res = await c.music.search(query.trim(), { type: 'song' });
-      const items = (res.contents ?? []).flatMap(shelf => shelf?.contents ?? []);
-      return items.map(mapItem).filter(Boolean).slice(0, 30);
+      const flatten = res => (res.contents ?? []).flatMap(shelf => shelf?.contents ?? []);
+      let rows = flatten(await c.music.search(query.trim(), { type: 'song' })).map(mapItem).filter(Boolean);
+      // 部分地区或未登录时“歌曲”筛选会返回空结果，退回综合搜索中的歌曲与视频条目
+      if (!rows.length) rows = flatten(await c.music.search(query.trim())).filter(i => i?.item_type === 'song' || i?.item_type === 'video').map(mapItem).filter(Boolean);
+      return rows.slice(0, 30);
     });
   });
 
