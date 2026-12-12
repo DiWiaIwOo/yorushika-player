@@ -15,7 +15,7 @@ export function mountYtMusic(host:HTMLElement,play:(queue:MediaRecord[],index:nu
  const input=document.createElement('input');input.placeholder='搜索 YouTube Music 歌曲';input.maxLength=200;
  const go=document.createElement('button');go.className='secondary';go.textContent='搜索';search.append(input,go);
  const status=document.createElement('p');status.className='source-status';status.setAttribute('role','status');
- const lists=document.createElement('div');lists.className='profile-routing-list';
+ const lists=document.createElement('div');lists.className='ytmusic-playlists';
  const tracks=document.createElement('div');tracks.className='source-list';
  // Google 会挡内嵌浏览器登录，改为从使用者自己的浏览器复制 Cookie。
  const cookieForm=document.createElement('form');cookieForm.className='source-form ytmusic-cookie';cookieForm.hidden=true;
@@ -33,7 +33,7 @@ export function mountYtMusic(host:HTMLElement,play:(queue:MediaRecord[],index:nu
   const queue=rows.map(ytItem);
   rows.forEach((row,i)=>{const b=document.createElement('button');b.type='button';b.className='source-row';b.textContent=`${row.title} · ${row.artist}`;b.onclick=()=>play(queue,i);tracks.append(b);});
  };
- const task=async(fn:()=>Promise<void>)=>{status.textContent='加载中…';try{await fn();status.textContent='';}catch(e){status.textContent=(e as Error).message;}};
+ const task=async(fn:()=>Promise<void>)=>{status.textContent='加载中…';try{await fn();status.textContent='';}catch(e){console.error('[ytmusic]',e);status.textContent=(e as Error).message;}};
  search.onsubmit=ev=>{ev.preventDefault();const q=input.value.trim();if(q)void task(async()=>showTracks(await window.ytmusic.search(q)));};
  const refresh=async()=>{
   const s=await window.ytmusic.status().catch(()=>({loggedIn:false}));
@@ -41,7 +41,13 @@ export function mountYtMusic(host:HTMLElement,play:(queue:MediaRecord[],index:nu
   if(s.loggedIn){
    action.textContent=`${'name' in s&&s.name?s.name+' · ':''}退出登录`;
    action.onclick=()=>void window.ytmusic.logout().then(refresh);
-   await task(async()=>{for(const p of await window.ytmusic.playlists()){const b=document.createElement('button');b.type='button';b.className='quiet';b.textContent=p.name;b.onclick=()=>void task(async()=>showTracks(await window.ytmusic.tracks(p.id)));lists.append(b);}});
+   cookieForm.hidden=true;
+   status.textContent='已登录，正在读取歌单…';
+   try{
+    const playlists=await window.ytmusic.playlists();
+    for(const p of playlists){const b=document.createElement('button');b.type='button';b.className='quiet';b.textContent=p.name;b.onclick=()=>void task(async()=>showTracks(await window.ytmusic.tracks(p.id)));lists.append(b);}
+    status.textContent=playlists.length?'点歌单查看歌曲，或用上方搜索。':'没有找到歌单，可以先用上方搜索。';
+   }catch(e){console.error('[ytmusic] playlists',e);status.textContent='读取歌单失败：'+(e as Error).message;}
   }else{
    action.textContent='登录 YouTube Music';
    action.onclick=()=>{cookieForm.hidden=!cookieForm.hidden;};

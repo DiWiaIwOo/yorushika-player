@@ -55,3 +55,5 @@ body[data-font=zhuque] main{font-family:Zhuque,GenRyu,Source,SourceJP,serif}
 .ytmusic-cookie ol{margin:0;padding-left:1.4em;line-height:1.7}
 .ytmusic-cookie textarea{width:100%;min-height:72px;box-sizing:border-box;font:inherit}
 .ytmusic-cookie button{align-self:flex-start}
+.ytmusic-account .ytmusic-playlists{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.ytmusic-account .source-status{min-height:1.4em}
